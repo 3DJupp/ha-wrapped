@@ -56,8 +56,10 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
   (labels, quips, dates) to the visitor's current year at load time, so
   the demo never looks stale. Keep `demo: true` when re-rendering.
 - `docs/screenshot.png` — README hero, 480x860 @2x of the first stat card.
-- `docs/config-dark.png` / `docs/config-light.png` — add-on config-UI shots
-  (EN/dark, DE/light) shown side by side in the README. Regenerate on
+- `docs/settings-overview.png` (EN, dark), `docs/settings-entry.png` (DE,
+  light, a total opened with More options), `docs/settings-push.png` (EN,
+  dark, Schedule card) and `docs/settings-phone.png` (DE, light, 390x844)
+  — config-UI shots in the README's Configuration table. Regenerate on
   notable UI changes (see Verifying changes).
 
 ## Architecture notes
@@ -235,13 +237,27 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
 - Regenerate `docs/screenshot.png` with Playwright after visual changes:
   480x860 viewport, deviceScaleFactor 2, scroll to `.card` index 1, wait
   ~2.5s for the odometer animation.
+- The app config UI (`INDEX_HTML` in `server.py`) is built like an HA
+  settings page: `.card` with an `h2`, `.row` = `.info` (`.name` + `.desc`)
+  left and `.ctl` right (stacks under 600px), `.actions` footer per card,
+  HA filled fields, `.switch` checkbox, `.fab` Save that appears on the
+  first edit (`markDirty()`). Totals/Events entries are `makeItem()`
+  collapsibles: `.item-head` (title = name or entity) and `.item-body` with
+  the `.f[data-k]` fields `readRows()` collects; scale/decimals/footnote sit
+  in a `details.more`. Copy is plain and user-facing (see `I18N`): no
+  config keys like `to_state`/`aggregate` in labels, no em dashes, no
+  emoji or check marks, sentence case. Keep it that way.
 - **After any notable add-on UI change, regenerate the config-UI
-  screenshots** `docs/config-dark.png` (EN, dark) and `docs/config-light.png`
-  (DE, light), shown side by side in a 2-column table in the README. Recipe:
-  extract `INDEX_HTML` from `server.py`, stub `window.fetch` so
-  `api/config` returns a small sample config (one statistic, one count) in
-  the target language + a matching `number_format`, render with Playwright
-  at 1240px wide, deviceScaleFactor 2, `colorScheme` dark/light, fullPage.
+  screenshots** (the four `docs/settings-*.png`). Recipe: extract
+  `INDEX_HTML` from `server.py`, stub `window.fetch` so `api/config`,
+  `api/status`, `api/entities`, `api/notify_services` return a small sample
+  config (two totals, one event, push on) in the target language + a
+  matching `number_format`. Playwright at 1000px wide, deviceScaleFactor 2
+  (phone: 390x844 @3), `colorScheme` per shot; element screenshots of the
+  card (overview = clip from the top to the end of the second card). Run
+  with `LANG=en_GB.UTF-8` so the time field shows 18:00, not 06:00 PM, and
+  wait ~400 ms after opening an entry (the chevron animates). No full-page
+  shots: they're too tall for the README.
 
 ## Open ideas (not commitments)
 

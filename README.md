@@ -43,33 +43,51 @@ share, and optional AI one-liners in your language.
    `https://github.com/3DJupp/ha-wrapped` and hit **Add**.
 2. **Install HA Wrapped** from the list (refresh it if it doesn't show up
    yet), then **Start** it.
-3. Open **Wrapped** in the sidebar, pick your entities, hit
-   **Save & Generate**.
+3. Open **Wrapped** in the sidebar, add your **Totals** (meters and
+   sensors with statistics) and **Events** (things to count), then hit
+   **Generate**.
 
 The result opens in the sidebar and is also written to
 `/share/ha-wrapped/ha_wrapped.html` and `/local/ha-wrapped/` for
-dashboards. The config UI matches Home Assistant and switches language
-live:
+dashboards. The app reaches Home Assistant with its own credentials, you
+never create an access token. Details in
+[`ha_wrapped/DOCS.md`](ha_wrapped/DOCS.md).
 
-| Dark | Light |
+### Configuration
+
+Everything is set on the app's own page, which looks and works like Home
+Assistant's settings, in light or dark and in seven languages.
+
+| Overview | A total, opened |
 |---|---|
-| ![HA Wrapped app config UI, dark theme](docs/config-dark.png) | ![HA Wrapped app config UI, light theme](docs/config-light.png) |
+| <img src="docs/settings-overview.png" alt="HA Wrapped settings: your wrapped, period, language" width="420"> | <img src="docs/settings-entry.png" alt="Editing a total: entity, name, calculation, unit" width="420"> |
+| **Push notification** | **On a phone** |
+| <img src="docs/settings-push.png" alt="Schedule card with automatic runs and the yearly push" width="420"> | <img src="docs/settings-phone.png" alt="The settings page on a phone" width="200"> |
 
-The app reaches Home Assistant with its own credentials, you never create
-an access token. Details in [`ha_wrapped/DOCS.md`](ha_wrapped/DOCS.md).
+- **Totals** read Home Assistant's long-term statistics: pick *Total* for
+  meters (energy, water), *Average* or *Highest value* for sensors,
+  *Counter, difference* for lifetime counters that never reset.
+- **Events** count how often an entity turned into a state (`on` by
+  default). Several entities add up, for example all shutters as one.
+- **More options** per entry: *Multiply by* turns counts into fun numbers
+  (shutter runs × window height = meters travelled), plus decimal places
+  and small print.
+- **Schedule**: create a new wrapped after every month or year, and send
+  a push on the day you pick (default 1 December). **Send test** tries it
+  right away.
 
-### Witty AI copy
+### AI texts
 
-Pick who writes the one-liners under **Witty AI copy**:
+Pick who writes the one-liners under **AI texts → Written by**:
 
 | Setting | What happens |
 |---|---|
-| **automatic** (default) | Claude if you entered an Anthropic key, otherwise Home Assistant's AI Task, otherwise plain labels |
-| **Home Assistant AI Task** | Uses the AI from Settings → System → General → AI suggestions, or the AI Task entity you pick. No extra key, works with local models |
-| **Claude API** | Your own Anthropic API key |
-| **off** | Your plain labels, nothing leaves the house |
+| **Automatic** (default) | Claude if you entered an Anthropic key, otherwise Home Assistant's AI, otherwise plain names |
+| **Home Assistant AI** | Uses the AI from Settings → System → General → AI suggestions, or the AI entity you pick. No extra key, works with local models |
+| **Claude, own API key** | Your own Anthropic API key |
+| **Nobody, plain names** | Your plain names, nothing leaves the house |
 
-Only the totals and your labels are sent, never entity history.
+Only the totals and your names are sent, never entity history.
 
 ## What it does
 

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.16
+
+- **Settings page rebuilt to look and work like Home Assistant's own.**
+  Cards with settings rows (name and a short description on the left, the
+  control on the right), HA's filled fields and switch, and a Save button
+  that only shows up when something changed.
+- Plain words instead of technical ones: *Totals* and *Events* instead of
+  statistics and counts, *Calculation* (Total, Average, Highest value,
+  Counter difference) instead of `aggregate`, *Counts when it turns*
+  instead of `to_state`, *Multiply by* instead of `scale`.
+- Each total and event is one line you can open; *More options* keeps the
+  rarely used fields out of the way. Generate, Open and Download sit in a
+  *Your wrapped* card at the top, with the last and next runs.
+- The time zone offset and the dashboard and automation hints moved to
+  *Advanced*. Shorter texts everywhere, all seven languages.
+
 ## 1.0.15
 
 - **Fixed: tapping the push did nothing useful.** It pointed at a file
