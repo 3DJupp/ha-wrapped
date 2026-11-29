@@ -106,8 +106,10 @@ Companion app that is `notify.mobile_app_<your phone>`;
 the day and time. Default: 1 December, 18:00.
 
 On that day HA Wrapped renders the year so far and sends the push. Tapping it
-in the Companion app opens `/local/ha-wrapped/latest.html`, the wrapped it
-just made. A day in January announces the year that just ended instead. It
+in the Companion app opens the app's page at `/app/<slug>/wrapped`, which
+shows the wrapped it just made (this works even when the app isn't in the
+sidebar). You can use the same link in your own notifications or dashboard
+buttons. A day in January announces the year that just ended instead. It
 goes out once a year; if Home Assistant was down, it is retried for three
 days, then skipped until next year.
 
@@ -119,8 +121,8 @@ have.
 ## Story image
 
 The recap card at the end of every wrapped has a **Save story image** button.
-It draws the recap as a 1080×1920 PNG, the size Instagram and WhatsApp
-stories use, right in the browser. On a phone you get a **Share** button;
+It shows the recap as a 1080×1920 PNG, the size Instagram and WhatsApp
+stories use, drawn in the browser in the background while you scroll. On a phone you get a **Share** button;
 otherwise **Download**, or press and hold the picture to save it.
 
 ## Automatic generation

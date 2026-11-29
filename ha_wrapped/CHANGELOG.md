@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.15
+
+- **Fixed: tapping the push did nothing useful.** It pointed at a file
+  (`/local/...`), and the Companion app only opens Home Assistant pages. It
+  now opens the app's own page (`/app/<slug>/wrapped`), which shows the
+  wrapped straight away. Works even when the app isn't in the sidebar.
+- **Story image is ready the moment you tap.** The picture is now built in
+  the background as soon as the page has loaded, instead of after the tap.
+
 ## 1.0.14
 
 - **Push notification for Wrapped season.** New *Push notification*
