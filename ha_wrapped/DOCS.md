@@ -98,6 +98,31 @@ aspect_ratio: 150%
 
 (The files are also mirrored to `/share/ha-wrapped/` for Samba/SSH.)
 
+## Push notification
+
+Turn on **Push notification**, pick one or more notify services (for the
+Companion app that is `notify.mobile_app_<your phone>`;
+`notify.persistent_notification` shows it inside Home Assistant), and choose
+the day and time. Default: 1 December, 18:00.
+
+On that day HA Wrapped renders the year so far and sends the push. Tapping it
+in the Companion app opens `/local/ha-wrapped/latest.html`, the wrapped it
+just made. A day in January announces the year that just ended instead. It
+goes out once a year; if Home Assistant was down, it is retried for three
+days, then skipped until next year.
+
+Title and message are optional, the defaults follow the wrapped's language.
+`{year}` and `{house}` are filled in. **Send test** sends the push right away
+with what's in the form (saved or not), pointing at the wrapped you already
+have.
+
+## Story image
+
+The recap card at the end of every wrapped has a **Save story image** button.
+It draws the recap as a 1080×1920 PNG, the size Instagram and WhatsApp
+stories use, right in the browser. On a phone you get a **Share** button;
+otherwise **Download**, or press and hold the picture to save it.
+
 ## Automatic generation
 
 Set **Auto-generate** (General section) and hit **Save** to have the app

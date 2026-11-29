@@ -81,6 +81,13 @@ DEFAULT_CONFIG = {
     "ai_task_entity": "",
     "anthropic_api_key": "",
     "auto_generate": "off",
+    "notify_enabled": False,
+    "notify_day": 1,
+    "notify_month": 12,
+    "notify_time": "18:00",
+    "notify_targets": [],
+    "notify_title": "",
+    "notify_message": "",
     "statistics": [],
     "counts": [],
 }
@@ -394,8 +401,13 @@ async def handle_status(request: web.Request) -> web.Response:
         "auto_generate": cfg.get("auto_generate") or "off",
         "next_run": nxt.isoformat(timespec="seconds") if nxt else None,
         "last": state.get("_last"),
-        "failing": state.get("_fail", {}),
+        "failing": {k: v for k, v in state.get("_fail", {}).items()
+                    if not k.startswith("n:")},
         "slug": addon_slug(),
+        "next_push": (lambda n: n.isoformat(timespec="seconds") if n else None)(
+            next_notify(cfg, state=state)),
+        "push_error": next((v.get("error") for k, v in state.get("_fail", {}).items()
+                            if k.startswith("n:")), None),
     })
 
 
@@ -670,7 +682,7 @@ async def scheduler(app: web.Application) -> None:
     wake: asyncio.Event = app["wake"]
     while True:
         wake.clear()
-        for job in (run_auto_due, repush_sensor):
+        for job in (run_auto_due, run_notify_due, repush_sensor):
             try:
                 await loop.run_in_executor(None, job)
             except asyncio.CancelledError:
@@ -681,6 +693,230 @@ async def scheduler(app: web.Application) -> None:
             await asyncio.wait_for(wake.wait(), TICK_SECONDS)
         except asyncio.TimeoutError:
             pass
+
+
+# ------------------------------------------------------- push notification
+#
+# Once a year, on a day the user picks (default 1 December, 18:00), render the
+# current year so far and send a "your wrapped is ready" push through any
+# notify service (Companion app, persistent_notification, ...). A notification
+# day in January announces the year that just ended instead. Tapping the push
+# opens /local/ha-wrapped/latest.html, which publish() keeps current.
+
+NOTIFY_TEXT = {
+    "en": ("Your {year} at home is ready",
+           "{house} Wrapped {year}: tap to see what your home got up to."),
+    "de": ("Dein {year} zu Hause ist da",
+           "{house} Wrapped {year}: Tippen und sehen, was dein Zuhause so getrieben hat."),
+    "fr": ("Ton année {year} à la maison est prête",
+           "{house} Wrapped {year} : touche pour voir ce que ta maison a fabriqué."),
+    "es": ("Tu {year} en casa ya está aquí",
+           "{house} Wrapped {year}: toca para ver lo que ha hecho tu casa."),
+    "it": ("Il tuo {year} a casa è pronto",
+           "{house} Wrapped {year}: tocca per vedere cosa ha combinato la tua casa."),
+    "nl": ("Jouw {year} thuis staat klaar",
+           "{house} Wrapped {year}: tik om te zien wat je huis heeft uitgespookt."),
+    "pt": ("Seu {year} em casa está pronto",
+           "{house} Wrapped {year}: toque para ver o que sua casa aprontou."),
+}
+NOTIFY_URL = "/local/ha-wrapped/latest.html"
+# a push that is this late (Core or the app were down) is skipped, not sent
+NOTIFY_WINDOW = _dt.timedelta(days=3)
+NOTIFY_LOCK = threading.Lock()
+
+
+def notify_targets(cfg: dict) -> list[str]:
+    """Configured notify services as bare names (`mobile_app_pixel_8`)."""
+    raw = cfg.get("notify_targets") or []
+    if isinstance(raw, str):
+        raw = raw.split(",")
+    out = []
+    for t in raw:
+        t = str(t).strip()
+        if t.startswith("notify."):
+            t = t[len("notify."):]
+        if t and t not in out:
+            out.append(t)
+    return out
+
+
+def notify_enabled(cfg: dict) -> bool:
+    v = cfg.get("notify_enabled")
+    on = v is True or str(v).strip().lower() in ("1", "true", "on", "yes")
+    return on and bool(notify_targets(cfg))
+
+
+def notify_at(cfg: dict, year: int) -> _dt.datetime:
+    """The configured notification moment in `year` (local tz_offset)."""
+    month = min(12, max(1, _opt_int(cfg.get("notify_month")) or 12))
+    last_day = (_dt.date(year + month // 12, month % 12 + 1, 1)
+                - _dt.timedelta(days=1)).day
+    day = min(last_day, max(1, _opt_int(cfg.get("notify_day")) or 1))
+    try:
+        hh, mm = (int(x) for x in str(cfg.get("notify_time") or "18:00").split(":")[:2])
+    except ValueError:
+        hh, mm = 18, 0
+    return _dt.datetime(year, month, day, min(23, max(0, hh)), min(59, max(0, mm)),
+                        tzinfo=_tz(cfg))
+
+
+def notify_year(cfg: dict, at: _dt.datetime) -> int:
+    """Which wrapped a push on `at` announces: January -> the year before."""
+    return at.year - 1 if at.month == 1 else at.year
+
+
+def next_notify(cfg: dict, now: _dt.datetime | None = None,
+                state: dict | None = None) -> _dt.datetime | None:
+    """When the next push goes out, or None when it's off."""
+    if not notify_enabled(cfg):
+        return None
+    now = now or _dt.datetime.now(_tz(cfg))
+    state = _auto_state() if state is None else state
+    at = notify_at(cfg, now.year)
+    if f"n:{now.year}" in state or now > at + NOTIFY_WINDOW:
+        return notify_at(cfg, now.year + 1)
+    f = state.get("_fail", {}).get(f"n:{now.year}")
+    if f and now >= at:
+        try:
+            return max(now, _dt.datetime.fromisoformat(f["at"])
+                       + _retry_wait(int(f.get("count", 1))))
+        except Exception:  # noqa: BLE001
+            pass
+    return max(at, now) if now >= at else at
+
+
+def send_push(cfg: dict, *, year: int, targets: list[str] | None = None) -> list[dict]:
+    """Send the "wrapped is ready" push to every target. Returns per-target
+    results; never raises for a single failing target."""
+    lang = cfg.get("language", "en")
+    d_title, d_msg = NOTIFY_TEXT.get(lang, NOTIFY_TEXT["en"])
+    fill = {"year": year, "house": cfg.get("house_name") or "Home"}
+
+    def fmt(tpl, default):
+        tpl = str(tpl or "").strip() or default
+        try:
+            return tpl.format(**fill)
+        except (KeyError, IndexError, ValueError):
+            return tpl
+    title = fmt(cfg.get("notify_title"), d_title)
+    message = fmt(cfg.get("notify_message"), d_msg)
+    results = []
+    for t in (targets if targets is not None else notify_targets(cfg)):
+        body = {"title": title, "message": message}
+        if t != "persistent_notification":
+            # Companion app: open the wrapped on tap (iOS `url`, Android
+            # `clickAction`); one `tag` so a re-send replaces, not stacks
+            body["data"] = {"url": NOTIFY_URL, "clickAction": NOTIFY_URL,
+                            "tag": "ha_wrapped"}
+        try:
+            r = requests.post(f"{SUPERVISOR_CORE}/api/services/notify/{t}",
+                              headers={"Authorization": f"Bearer {token()}",
+                                       "content-type": "application/json"},
+                              json=body, timeout=30)
+            if r.status_code >= 400:
+                raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
+            results.append({"target": f"notify.{t}", "ok": True})
+        except Exception as e:  # noqa: BLE001
+            results.append({"target": f"notify.{t}", "ok": False,
+                            "error": str(e)[:200]})
+    return results
+
+
+def run_notify_due() -> None:
+    """On the notification day: render the year so far, then send the push.
+
+    Once per year (`n:YYYY` in AUTO_STATE), retried with the usual backoff if
+    rendering or every push fails, given up after NOTIFY_WINDOW."""
+    if not NOTIFY_LOCK.acquire(blocking=False):
+        return
+    try:
+        cfg = load_config()
+        if not notify_enabled(cfg):
+            return
+        now = _dt.datetime.now(_tz(cfg))
+        key = f"n:{now.year}"
+        state = _auto_state()
+        at = notify_at(cfg, now.year)
+        if key in state or now < at or now > at + NOTIFY_WINDOW:
+            return
+        f = state.get("_fail", {}).get(key)
+        if f:
+            try:
+                if now < (_dt.datetime.fromisoformat(f["at"])
+                          + _retry_wait(int(f.get("count", 1)))):
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+        stamp = now.isoformat(timespec="seconds")
+        year = notify_year(cfg, at)
+        try:
+            _run_one(cfg, period="yearly", year=year, month=None)
+            results = send_push(cfg, year=year)
+            for r in results:
+                print(f"[notify] {r['target']}: "
+                      + ("sent" if r["ok"] else "failed, " + r.get("error", "")),
+                      flush=True)
+            if not any(r["ok"] for r in results):
+                raise RuntimeError("no notification could be sent: "
+                                   + "; ".join(r.get("error", "") for r in results))
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            err = str(e) or repr(e)
+            print(f"[notify] {year} failed: {err}", flush=True)
+
+            def mark_fail(s):
+                prev = s.setdefault("_fail", {}).get(key) or {}
+                s["_fail"][key] = {"count": int(prev.get("count", 0)) + 1,
+                                   "at": stamp, "error": err[:300]}
+            _update_state(mark_fail)
+            return
+
+        def mark_done(s):
+            s[key] = stamp
+            s.get("_fail", {}).pop(key, None)
+        _update_state(mark_done)
+    finally:
+        NOTIFY_LOCK.release()
+
+
+async def handle_notify_services(request: web.Request) -> web.Response:
+    """notify.* services for the targets picker (shaped like api/entities)."""
+    session: ClientSession = request.app["http"]
+    try:
+        async with session.get(
+                f"{SUPERVISOR_CORE}/api/services",
+                headers={"Authorization": f"Bearer {token()}"}) as r:
+            r.raise_for_status()
+            domains = await r.json()
+    except Exception as e:  # noqa: BLE001
+        return web.json_response({"error": str(e)}, status=502)
+    out = []
+    for d in domains:
+        if d.get("domain") != "notify":
+            continue
+        for name in sorted(d.get("services") or {}):
+            if name == "send_message":  # needs an entity target, not a service
+                continue
+            label = name.replace("_", " ")
+            out.append({"entity_id": f"notify.{name}", "name": label})
+    return web.json_response(out)
+
+
+async def handle_notify_test(request: web.Request) -> web.Response:
+    """Send the push right now with the (unsaved) form values. No rendering:
+    it points at whatever wrapped is already there."""
+    body = await request.json()
+    cfg = {**load_config(), **(body or {})}
+    targets = notify_targets(cfg)
+    if not targets:
+        return web.json_response({"ok": False, "results": [],
+                                  "error": "no targets"}, status=400)
+    now = _dt.datetime.now(_tz(cfg))
+    year = notify_year(cfg, notify_at(cfg, now.year))
+    loop = asyncio.get_running_loop()
+    results = await loop.run_in_executor(
+        None, lambda: send_push(cfg, year=year, targets=targets))
+    return web.json_response({"ok": any(r["ok"] for r in results),
+                              "results": results})
 
 
 # ------------------------------------------------------------ stdin commands
@@ -805,6 +1041,8 @@ def make_app() -> web.Application:
         web.get("/api/statistics", handle_statistics),
         web.post("/api/generate", handle_generate),
         web.get("/api/status", handle_status),
+        web.get("/api/notify_services", handle_notify_services),
+        web.post("/api/notify_test", handle_notify_test),
         web.get("/view", handle_view),
         web.get("/download", handle_download),
     ])
@@ -1033,6 +1271,28 @@ INDEX_HTML = r"""<!doctype html>
   </fieldset>
 
   <fieldset>
+    <h2 style="margin-top:0" data-i18n="sec_notify">Push notification</h2>
+    <p class="muted" data-i18n="help_notify">Once a year on the day you pick, HA Wrapped renders the year so far and sends a push. Tapping it opens the wrapped.</p>
+    <div class="grid">
+      <div><label data-i18n="l_notify">Send</label>
+        <select id="notify_enabled"><option value="off" data-i18n="opt_off">off</option>
+          <option value="on" data-i18n="opt_on">on</option></select></div>
+      <div><label data-i18n="l_nday">Day</label><input id="notify_day" type="number" min="1" max="31" placeholder="1"></div>
+      <div><label data-i18n="l_nmonth">Month</label><select id="notify_month"></select></div>
+      <div><label data-i18n="l_ntime">Time</label><input id="notify_time" type="time" placeholder="18:00"></div>
+    </div>
+    <div id="ntargets_wrap" style="margin-top:.75rem"></div>
+    <div class="grid" style="margin-top:.75rem">
+      <div><label data-i18n="l_ntitle">Title (optional)</label><input id="notify_title"></div>
+      <div><label data-i18n="l_nmsg">Message (optional)</label><input id="notify_message"></div>
+    </div>
+    <div class="bar" style="margin-top:.75rem">
+      <button class="btn secondary" onclick="testNotify()" id="ntestbtn" data-i18n="btn_ntest">Send test</button>
+      <span id="nstatus" class="muted"></span>
+    </div>
+  </fieldset>
+
+  <fieldset>
     <h2 style="margin-top:0" data-i18n="sec_statistics">Statistics</h2>
     <p class="muted" data-i18n="help_stats">Long-term statistics (energy, water,
        temperatures). The picker lists entities that actually have statistics.</p>
@@ -1108,6 +1368,7 @@ const I18N = {
     pick_none:"No matching entities. Type the full ID.",
     pick_loading:"Loading entities…",
     l_ai:"Witty AI copy", opt_ai_auto:"automatic", opt_ai_task:"Home Assistant AI Task", opt_ai_anthropic:"Claude API (own key)", opt_ai_off:"off (plain labels)", l_aientity:"AI Task entity", opt_aientity_default:"default from HA settings", help_ai:"AI Task uses the AI you already set up in Home Assistant (OpenAI, Gemini, Ollama ...), no extra key. Only the totals are sent, never your history.",
+    sec_notify:"Push notification", help_notify:"Once a year on the day you pick, HA Wrapped renders the year so far and sends a push. Tapping it opens the wrapped. A day in January announces the year that just ended. {year} and {house} work in title and message.", l_notify:"Send", opt_on:"on", l_nday:"Day", l_nmonth:"Month", l_ntime:"Time", l_ntargets:"Notify services", ph_ntargets:"notify.mobile_app_... (pick one or more)", l_ntitle:"Title (optional)", l_nmsg:"Message (optional)", btn_ntest:"Send test", st_nsent:"Test sent ✓", st_nfail:"Test failed", st_nnotarget:"Pick at least one notify service first.", auto_nextpush:"Next push:",
   },
   de: {
     title:"HA Wrapped",
@@ -1140,6 +1401,7 @@ const I18N = {
     pick_none:"Keine passende Entität. ID direkt eingeben.",
     pick_loading:"Entitäten werden geladen…",
     l_ai:"Witzige KI-Texte", opt_ai_auto:"automatisch", opt_ai_task:"Home Assistant KI-Aufgabe", opt_ai_anthropic:"Claude-API (eigener Key)", opt_ai_off:"aus (schlichte Beschriftungen)", l_aientity:"KI-Aufgaben-Entität", opt_aientity_default:"Standard aus den HA-Einstellungen", help_ai:"Die KI-Aufgabe nutzt die KI, die du in Home Assistant schon eingerichtet hast (OpenAI, Gemini, Ollama ...), ohne extra Key. Gesendet werden nur die Summen, nie dein Verlauf.",
+    sec_notify:"Push-Benachrichtigung", help_notify:"Einmal im Jahr am gewählten Tag erstellt HA Wrapped das bisherige Jahr und schickt eine Push-Nachricht. Antippen öffnet das Wrapped. Ein Tag im Januar kündigt das gerade beendete Jahr an. {year} und {house} gehen in Titel und Text.", l_notify:"Senden", opt_on:"an", l_nday:"Tag", l_nmonth:"Monat", l_ntime:"Uhrzeit", l_ntargets:"Benachrichtigungsdienste", ph_ntargets:"notify.mobile_app_... (einen oder mehrere wählen)", l_ntitle:"Titel (optional)", l_nmsg:"Text (optional)", btn_ntest:"Test senden", st_nsent:"Test gesendet ✓", st_nfail:"Test fehlgeschlagen", st_nnotarget:"Wähle zuerst mindestens einen Benachrichtigungsdienst.", auto_nextpush:"Nächste Push-Nachricht:",
   },
   fr: {
     title:"HA Wrapped",
@@ -1172,6 +1434,7 @@ const I18N = {
     pick_none:"Aucune entité correspondante. Saisissez l'ID complet.",
     pick_loading:"Chargement des entités…",
     l_ai:"Textes IA spirituels", opt_ai_auto:"automatique", opt_ai_task:"Tâche IA de Home Assistant", opt_ai_anthropic:"API Claude (votre clé)", opt_ai_off:"désactivé (libellés simples)", l_aientity:"Entité de tâche IA", opt_aientity_default:"par défaut (réglages HA)", help_ai:"La tâche IA utilise l'IA déjà configurée dans Home Assistant (OpenAI, Gemini, Ollama ...), sans clé supplémentaire. Seuls les totaux sont envoyés, jamais votre historique.",
+    sec_notify:"Notification push", help_notify:"Une fois par an, au jour choisi, HA Wrapped génère l'année en cours et envoie une notification. Un appui ouvre le wrapped. Un jour de janvier annonce l'année qui vient de se terminer. {year} et {house} fonctionnent dans le titre et le message.", l_notify:"Envoyer", opt_on:"activé", l_nday:"Jour", l_nmonth:"Mois", l_ntime:"Heure", l_ntargets:"Services de notification", ph_ntargets:"notify.mobile_app_... (un ou plusieurs)", l_ntitle:"Titre (facultatif)", l_nmsg:"Message (facultatif)", btn_ntest:"Envoyer un test", st_nsent:"Test envoyé ✓", st_nfail:"Échec du test", st_nnotarget:"Choisis d'abord au moins un service de notification.", auto_nextpush:"Prochaine notification :",
   },
   es: {
     title:"HA Wrapped",
@@ -1204,6 +1467,7 @@ const I18N = {
     pick_none:"Sin coincidencias. Escribe el ID completo.",
     pick_loading:"Cargando entidades…",
     l_ai:"Textos de IA ingeniosos", opt_ai_auto:"automático", opt_ai_task:"Tarea de IA de Home Assistant", opt_ai_anthropic:"API de Claude (clave propia)", opt_ai_off:"desactivado (etiquetas simples)", l_aientity:"Entidad de tarea de IA", opt_aientity_default:"predeterminada (ajustes de HA)", help_ai:"La tarea de IA usa la IA que ya configuraste en Home Assistant (OpenAI, Gemini, Ollama ...), sin clave extra. Solo se envían los totales, nunca tu historial.",
+    sec_notify:"Notificación push", help_notify:"Una vez al año, el día que elijas, HA Wrapped genera el año hasta la fecha y envía una notificación. Al tocarla se abre el wrapped. Un día de enero anuncia el año que acaba de terminar. {year} y {house} funcionan en el título y el mensaje.", l_notify:"Enviar", opt_on:"activado", l_nday:"Día", l_nmonth:"Mes", l_ntime:"Hora", l_ntargets:"Servicios de notificación", ph_ntargets:"notify.mobile_app_... (elige uno o varios)", l_ntitle:"Título (opcional)", l_nmsg:"Mensaje (opcional)", btn_ntest:"Enviar prueba", st_nsent:"Prueba enviada ✓", st_nfail:"La prueba falló", st_nnotarget:"Elige primero al menos un servicio de notificación.", auto_nextpush:"Próxima notificación:",
   },
   it: {
     title:"HA Wrapped",
@@ -1236,6 +1500,7 @@ const I18N = {
     pick_none:"Nessuna corrispondenza. Digita l'ID completo.",
     pick_loading:"Caricamento entità…",
     l_ai:"Testi IA arguti", opt_ai_auto:"automatico", opt_ai_task:"Attività IA di Home Assistant", opt_ai_anthropic:"API Claude (chiave propria)", opt_ai_off:"disattivato (etichette semplici)", l_aientity:"Entità attività IA", opt_aientity_default:"predefinita (impostazioni HA)", help_ai:"L'attività IA usa l'IA già configurata in Home Assistant (OpenAI, Gemini, Ollama ...), senza chiavi extra. Vengono inviati solo i totali, mai la cronologia.",
+    sec_notify:"Notifica push", help_notify:"Una volta all'anno, nel giorno scelto, HA Wrapped genera l'anno finora e invia una notifica. Toccandola si apre il wrapped. Un giorno di gennaio annuncia l'anno appena finito. {year} e {house} funzionano in titolo e messaggio.", l_notify:"Invia", opt_on:"attivo", l_nday:"Giorno", l_nmonth:"Mese", l_ntime:"Ora", l_ntargets:"Servizi di notifica", ph_ntargets:"notify.mobile_app_... (uno o più)", l_ntitle:"Titolo (facoltativo)", l_nmsg:"Messaggio (facoltativo)", btn_ntest:"Invia prova", st_nsent:"Prova inviata ✓", st_nfail:"Prova non riuscita", st_nnotarget:"Scegli prima almeno un servizio di notifica.", auto_nextpush:"Prossima notifica:",
   },
   nl: {
     title:"HA Wrapped",
@@ -1268,6 +1533,7 @@ const I18N = {
     pick_none:"Geen overeenkomende entiteit. Typ de volledige ID.",
     pick_loading:"Entiteiten laden…",
     l_ai:"Geestige AI-teksten", opt_ai_auto:"automatisch", opt_ai_task:"Home Assistant AI-taak", opt_ai_anthropic:"Claude-API (eigen sleutel)", opt_ai_off:"uit (gewone labels)", l_aientity:"AI-taak-entiteit", opt_aientity_default:"standaard uit HA-instellingen", help_ai:"De AI-taak gebruikt de AI die je al in Home Assistant hebt ingesteld (OpenAI, Gemini, Ollama ...), zonder extra sleutel. Alleen de totalen worden verstuurd, nooit je geschiedenis.",
+    sec_notify:"Pushmelding", help_notify:"Eén keer per jaar, op de dag die je kiest, maakt HA Wrapped het jaar tot nu toe en stuurt een pushmelding. Tikken opent de wrapped. Een dag in januari kondigt het net afgelopen jaar aan. {year} en {house} werken in titel en bericht.", l_notify:"Versturen", opt_on:"aan", l_nday:"Dag", l_nmonth:"Maand", l_ntime:"Tijd", l_ntargets:"Meldingsdiensten", ph_ntargets:"notify.mobile_app_... (kies er één of meer)", l_ntitle:"Titel (optioneel)", l_nmsg:"Bericht (optioneel)", btn_ntest:"Test versturen", st_nsent:"Test verstuurd ✓", st_nfail:"Test mislukt", st_nnotarget:"Kies eerst minstens één meldingsdienst.", auto_nextpush:"Volgende pushmelding:",
   },
   pt: {
     title:"HA Wrapped",
@@ -1300,6 +1566,7 @@ const I18N = {
     pick_none:"Nenhuma entidade correspondente. Escreva o ID completo.",
     pick_loading:"A carregar entidades…",
     l_ai:"Textos de IA espirituosos", opt_ai_auto:"automático", opt_ai_task:"Tarefa de IA do Home Assistant", opt_ai_anthropic:"API do Claude (chave própria)", opt_ai_off:"desligado (rótulos simples)", l_aientity:"Entidade de tarefa de IA", opt_aientity_default:"padrão (configurações do HA)", help_ai:"A tarefa de IA usa a IA que você já configurou no Home Assistant (OpenAI, Gemini, Ollama ...), sem chave extra. Só os totais são enviados, nunca o seu histórico.",
+    sec_notify:"Notificação push", help_notify:"Uma vez por ano, no dia escolhido, o HA Wrapped gera o ano até agora e envia uma notificação. Tocar nela abre o wrapped. Um dia em janeiro anuncia o ano que acabou de terminar. {year} e {house} funcionam no título e na mensagem.", l_notify:"Enviar", opt_on:"ligado", l_nday:"Dia", l_nmonth:"Mês", l_ntime:"Hora", l_ntargets:"Serviços de notificação", ph_ntargets:"notify.mobile_app_... (escolha um ou mais)", l_ntitle:"Título (opcional)", l_nmsg:"Mensagem (opcional)", btn_ntest:"Enviar teste", st_nsent:"Teste enviado ✓", st_nfail:"O teste falhou", st_nnotarget:"Escolha primeiro pelo menos um serviço de notificação.", auto_nextpush:"Próxima notificação:",
   },
 };
 let LANG = "en";
@@ -1316,6 +1583,7 @@ function applyLang(lang){
   document.querySelectorAll("[data-i18n-ph]").forEach(n => {
     n.setAttribute("placeholder", t(n.getAttribute("data-i18n-ph")));
   });
+  if (typeof fillNotifyTexts === "function") fillNotifyTexts();
 }
 
 // Mirror the chosen theme onto the config UI itself: "dark"/"light" pin it,
@@ -1336,6 +1604,7 @@ function el(tag, attrs={}, ...kids){
 // Entity lists loaded once from the API and shared by all combobox instances.
 let STAT_LIST = [];
 let ENT_LIST = [];
+let NOTIFY_LIST = [];
 
 // Custom combobox that works in all WebViews (replaces native datalist which
 // is unreliable in the HA companion app on mobile).
@@ -1347,11 +1616,20 @@ function comboField(key, i18nKey, val, src) {
   const dl = el("div", {class: "combo-list"});
   let hiIdx = -1;
 
-  function choose(id) { inp.value = id; cw.classList.remove("open"); }
+  // "notify" picks several targets into one comma-separated field
+  const multi = src === "notify";
+  function choose(id) {
+    if (multi) {
+      const parts = inp.value.split(",").map(x => x.trim());
+      parts.pop();  // the half-typed query
+      inp.value = [...parts.filter(Boolean), id].join(", ") + ", ";
+    } else inp.value = id;
+    cw.classList.remove("open");
+  }
 
   function populate(q) {
-    const all = src === "stats" ? STAT_LIST : ENT_LIST;
-    const ql = (q||"").trim().toLowerCase();
+    const all = src === "stats" ? STAT_LIST : src === "notify" ? NOTIFY_LIST : ENT_LIST;
+    const ql = ((multi ? (q||"").split(",").pop() : q)||"").trim().toLowerCase();
     const hits = ql
       ? all.filter(e => e.entity_id.toLowerCase().includes(ql) || (e.name||"").toLowerCase().includes(ql))
       : all;
@@ -1469,6 +1747,7 @@ function collect(){
     theme:$("theme").value, tz_offset:$("tz_offset").value,
     tone:$("tone").value, anthropic_api_key:$("anthropic_api_key").value,
     ai_provider:$("ai_provider").value, ai_task_entity:$("ai_task_entity").value,
+    ...collectNotify(),
     auto_generate:$("auto_generate").value,
     statistics:readRows("statistics"), counts:readRows("counts"),
   };
@@ -1507,6 +1786,8 @@ function renderStatus(){
       parts.push(t("auto_last")+" "+fmtWhen(st.last.at)
         +(st.last.period ? " ("+st.last.period+", " : " (")
         +(st.last.ok ? t("auto_ok") : t("auto_failed"))+")");
+    if(st.next_push) parts.push(t("auto_nextpush")+" "+fmtWhen(st.next_push));
+    if(st.push_error) parts.push(t("auto_retry")+" "+st.push_error);
     const fails = Object.values(st.failing||{});
     if(fails.length && fails[0].error) parts.push(t("auto_retry")+" "+fails[0].error);
   }
@@ -1603,12 +1884,83 @@ function syncAi(){
   $("apikey_wrap").style.display  = (p === "auto" || p === "anthropic") ? "" : "none";
 }
 
+// ---- push notification settings
+function fillNotifyTexts(){
+  const sel = $("notify_month"); if(!sel) return;
+  const keep = sel.value || "12";
+  sel.innerHTML = "";
+  const f = new Intl.DateTimeFormat(LANG, {month: "long"});
+  for(let m = 1; m <= 12; m++)
+    sel.append(el("option", {value: String(m)}, f.format(new Date(2000, m - 1, 15))));
+  sel.value = keep;
+  const NT = NOTIFY_DEFAULTS[LANG] || NOTIFY_DEFAULTS.en;
+  $("notify_title").placeholder = NT[0]; $("notify_message").placeholder = NT[1];
+}
+const NOTIFY_DEFAULTS = {
+  en:["Your {year} at home is ready","{house} Wrapped {year}: tap to see what your home got up to."],
+  de:["Dein {year} zu Hause ist da","{house} Wrapped {year}: Tippen und sehen, was dein Zuhause so getrieben hat."],
+  fr:["Ton année {year} à la maison est prête","{house} Wrapped {year} : touche pour voir ce que ta maison a fabriqué."],
+  es:["Tu {year} en casa ya está aquí","{house} Wrapped {year}: toca para ver lo que ha hecho tu casa."],
+  it:["Il tuo {year} a casa è pronto","{house} Wrapped {year}: tocca per vedere cosa ha combinato la tua casa."],
+  nl:["Jouw {year} thuis staat klaar","{house} Wrapped {year}: tik om te zien wat je huis heeft uitgespookt."],
+  pt:["Seu {year} em casa está pronto","{house} Wrapped {year}: toque para ver o que sua casa aprontou."],
+};
+function collectNotify(){
+  const tf = document.querySelector('#ntargets_wrap .f');
+  const targets = (tf ? tf.value : "").split(",").map(x => x.trim()).filter(Boolean);
+  const day = parseInt($("notify_day").value, 10);
+  return {
+    notify_enabled: $("notify_enabled").value === "on",
+    notify_day: Number.isFinite(day) ? Math.min(31, Math.max(1, day)) : 1,
+    notify_month: parseInt($("notify_month").value, 10) || 12,
+    notify_time: $("notify_time").value || "18:00",
+    notify_targets: targets,
+    notify_title: $("notify_title").value.trim(),
+    notify_message: $("notify_message").value.trim(),
+  };
+}
+function initNotify(cfg){
+  const on = cfg.notify_enabled === true || String(cfg.notify_enabled).toLowerCase() === "true";
+  $("notify_enabled").value = on ? "on" : "off";
+  $("notify_day").value = cfg.notify_day || 1;
+  fillNotifyTexts();
+  $("notify_month").value = String(cfg.notify_month || 12);
+  $("notify_time").value = cfg.notify_time || "18:00";
+  $("notify_title").value = cfg.notify_title || "";
+  $("notify_message").value = cfg.notify_message || "";
+  const tg = Array.isArray(cfg.notify_targets) ? cfg.notify_targets.join(", ")
+           : (cfg.notify_targets || "");
+  const w = $("ntargets_wrap"); w.innerHTML = "";
+  const f = comboField("notify_targets", "l_ntargets", tg, "notify");
+  f.querySelector("input").setAttribute("data-i18n-ph", "ph_ntargets");
+  f.querySelector("input").placeholder = t("ph_ntargets");
+  w.append(f);
+}
+async function testNotify(){
+  const btn = $("ntestbtn"); btn.disabled = true;
+  $("nstatus").textContent = t("st_working");
+  try{
+    const r = await fetch("api/notify_test", {method:"POST",
+      headers:{"content-type":"application/json"},
+      body: JSON.stringify({...collectNotify(), language:$("language").value,
+                            house_name:$("house_name").value, tz_offset:$("tz_offset").value})});
+    const j = await r.json();
+    const bad = (j.results||[]).filter(x => !x.ok);
+    $("nstatus").textContent = !(j.results||[]).length ? t("st_nnotarget")
+      : (j.ok ? t("st_nsent") : t("st_nfail"))
+        + (bad.length ? " (" + bad.map(x => x.target + ": " + (x.error||"")).join("; ") + ")" : "");
+  }catch(e){ $("nstatus").textContent = t("st_error") + ": " + e; }
+  btn.disabled = false;
+}
+
 async function loadEntities(){
   try{
-    const [stats,ents]=await Promise.all([
+    const [stats,ents,nsvc]=await Promise.all([
       fetch("api/statistics").then(r=>r.json()),
       fetch("api/entities").then(r=>r.json()),
+      fetch("api/notify_services").then(r=>r.json()).catch(()=>[]),
     ]);
+    if(Array.isArray(nsvc)) NOTIFY_LIST = nsvc;
     if(Array.isArray(stats)) STAT_LIST = stats;
     if(Array.isArray(ents))  ENT_LIST  = ents;
     setAiEntities(ENT_LIST.filter(e => e.domain === "ai_task"), $("ai_task_entity").value);
@@ -1625,6 +1977,7 @@ async function init(){
     .forEach(k=>{ if(cfg[k]!=null) $(k).value=cfg[k]; });
   syncAi();
   $("ai_provider").addEventListener("change", syncAi);
+  initNotify(cfg);
   // only repopulate year/month from a real number -- a legacy config could
   // still carry a stray "None"/"auto" string we don't want to show as a value
   if(Number.isFinite(+cfg.year) && String(cfg.year).trim()!=="") $("year").value=cfg.year;
