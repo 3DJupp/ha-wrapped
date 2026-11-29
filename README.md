@@ -1,78 +1,71 @@
-# HA Wrapped
-
-A Spotify-Wrapped-style year review for your Home Assistant. One Python
-script pulls a full year of statistics from your instance, optionally lets
-an LLM write deadpan one-liners about them, and renders a shareable,
-self-contained HTML page. Each stat card gets its own color, it has a dark
-and a light mode (follows your system, toggleable on the page), the number
-digits roll in like an odometer as you scroll, the charts put a label under
-every bar, and it works on phones and desktops. A built-in status panel
-(the ⓘ button) shows what was collected, what was skipped, and whether the
-AI copy was used.
-
-<img width="380" alt="HA Wrapped demo" src="docs/wrapped.gif" />
-
-
-**[Live demo](https://3djupp.github.io/ha-wrapped/)** — sample data, real scrolling odometers.
+# HA Wrapped: Home Assistant Wrapped, your smart home year in review
 
 > *"Your shutters traveled 4.2 km this year. If this were an elevator,
 > it would deserve a tip."*
 
-## Two ways to run it
+A Wrapped-style year (or month) in review for your Home Assistant. It
+doesn't count what you configured, it counts what your home actually
+**did**: laundry loads, liters of water, kWh, doorbell rings, kilometers of
+shutter travel. Rolling odometer numbers, a chart per stat, a recap card to
+share, and optional AI one-liners in your language.
 
-Pick one, they produce the same page:
+[![Add HA Wrapped to your Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3DJupp%2Fha-wrapped)
 
-- **As a Home Assistant add-on** (most people want this). You add this
-  GitHub repo to your **Add-on Store**, install HA Wrapped, and it runs
-  *inside* Home Assistant: config in the UI, no access token, page served in
-  the sidebar. Jump to [Install as a Home Assistant
-  add-on](#install-as-a-home-assistant-add-on-recommended).
-- **Self-hosted, from the command line.** You run `wrapped.py` yourself
-  (uvx, pipx, Docker, or a checkout) against your HA instance with a
-  long-lived token, and get an HTML file you host wherever you like. Jump to
-  [Run it yourself](#run-it-yourself-cli--docker).
+<img width="380" alt="HA Wrapped demo" src="docs/wrapped.gif" />
 
-The add-on does not touch HACS, and the CLI does not need the add-on, they
-are independent. The rest of this README covers both.
+**[▶ Live demo](https://3djupp.github.io/ha-wrapped/)** with sample data, no install.
 
-## Install as a Home Assistant add-on (recommended)
+- **Runs as a Home Assistant app**: config UI with entity pickers, page in
+  the sidebar, no access token.
+- **AI copy without an extra API key**: uses the AI you already set up in
+  Home Assistant (AI Task: OpenAI, Gemini, Anthropic, a local Ollama ...).
+  Or bring a Claude key, or switch it off.
+- **Yearly and monthly**, generated automatically on the 1st if you want.
+- **Private**: only totals go to the AI, never your history.
+- **Not on Home Assistant OS?** The same engine runs from the command line
+  or Docker, see [Run it yourself](#run-it-yourself-cli--docker).
+- Seven languages: English, Deutsch, Français, Español, Italiano,
+  Nederlands, Português.
 
-Home Assistant is already running, so the cleanest way to use HA Wrapped is
-the dedicated **add-on** — **no long-lived token, config in the UI, and the
-page served right in the sidebar**.
+## Install as a Home Assistant app (recommended)
 
-> **Add-on, not a HACS integration.** This repository is a Home Assistant
-> **add-on repository** (it installs through Settings → Add-ons, managed by
-> the Supervisor). HACS only manages integrations and dashboard resources, so
-> it can't and won't list this — add the repository to the **Add-on Store**,
-> not to HACS.
+> Home Assistant renamed **add-ons** to **apps** in 2026.2. Same thing,
+> new name. HA Wrapped is an **app repository**, so it is added under
+> Settings → Apps, not in the Marketplace (formerly HACS), which only
+> handles integrations and dashboard cards.
 
-**Add the repository**, then install **HA Wrapped** from the store, start it,
-and open its Web UI (sidebar **Wrapped**). Two ways to add the repository:
+1. **Add the repository.** Click the badge above, or go to
+   **Settings → Apps**, open the store, **⋮ → Repositories**, paste
+   `https://github.com/3DJupp/ha-wrapped` and hit **Add**.
+2. **Install HA Wrapped** from the list (refresh it if it doesn't show up
+   yet), then **Start** it.
+3. Open **Wrapped** in the sidebar, pick your entities, hit
+   **Save & Generate**.
 
-1. **Manually (works everywhere).** Settings → Add-ons → Add-on store → ⋮ →
-   **Repositories**, paste `https://github.com/3DJupp/ha-wrapped`, **Add**.
-   Refresh the store, then install **HA Wrapped**.
-2. **One click** with the badge below (needs
-   [My Home Assistant](https://www.home-assistant.io/integrations/my/) set up
-   on your instance). It only *adds the repository* — you still install
-   **HA Wrapped** from the store afterwards.
-
-[![Add repository to your Home Assistant instance.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3DJupp%2Fha-wrapped)
-
-Once it's running: pick your entities (live pickers), set the options, hit
-**Save & Generate**. The result opens in the sidebar and is also written to
-`/share/ha-wrapped/ha_wrapped.html`. The config UI matches Home Assistant and
-is available in seven languages, switching live as you pick one:
+The result opens in the sidebar and is also written to
+`/share/ha-wrapped/ha_wrapped.html` and `/local/ha-wrapped/` for
+dashboards. The config UI matches Home Assistant and switches language
+live:
 
 | Dark | Light |
 |---|---|
-| ![HA Wrapped add-on config UI, dark theme](docs/config-dark.png) | ![HA Wrapped add-on config UI, light theme](docs/config-light.png) |
+| ![HA Wrapped app config UI, dark theme](docs/config-dark.png) | ![HA Wrapped app config UI, light theme](docs/config-light.png) |
 
-The add-on reaches Core through the Supervisor proxy with its own
-credentials — you never create an access token. See
-[`ha_wrapped/DOCS.md`](ha_wrapped/DOCS.md) for details. Prefer the command
-line? The CLI / Docker one-liners below still work unchanged.
+The app reaches Home Assistant with its own credentials, you never create
+an access token. Details in [`ha_wrapped/DOCS.md`](ha_wrapped/DOCS.md).
+
+### Witty AI copy
+
+Pick who writes the one-liners under **Witty AI copy**:
+
+| Setting | What happens |
+|---|---|
+| **automatic** (default) | Claude if you entered an Anthropic key, otherwise Home Assistant's AI Task, otherwise plain labels |
+| **Home Assistant AI Task** | Uses the AI from Settings → System → General → AI suggestions, or the AI Task entity you pick. No extra key, works with local models |
+| **Claude API** | Your own Anthropic API key |
+| **off** | Your plain labels, nothing leaves the house |
+
+Only the totals and your labels are sent, never entity history.
 
 ## What it does
 
@@ -83,9 +76,10 @@ line? The CLI / Docker one-liners below still work unchanged.
   coffees brewed, doorbell rings, shutter cycles, ...).
 - Turns counts into fun numbers with a `scale` factor (shutter cycles ×
   window height = travel distance).
-- Optionally sends the numbers to the **Claude API** to generate witty
-  copy in your language and tone of choice. Without an API key it falls
-  back to your plain labels — the page works either way.
+- Optionally lets an AI write witty copy in your language and tone of
+  choice: Home Assistant's own **AI Task** (whatever AI you set up there)
+  or the **Claude API**. Without either it falls back to your plain
+  labels, the page works either way.
 - Renders everything into a **single HTML file**. No server, no
   dependencies at view time. Open it, scroll, screenshot, share.
 
@@ -94,8 +88,9 @@ the LLM copy. No entity history is uploaded anywhere.
 
 ## Run it yourself (CLI / Docker)
 
-This is the self-hosted path: you run the script, against your own HA
-instance, and keep the resulting HTML file. No add-on involved.
+This is the self-hosted path for Home Assistant Container/Core installs
+(no apps there) or anyone who prefers it: you run the script against your
+own HA instance and keep the resulting HTML file. No app involved.
 
 Grab the config, fill in your entities, create a
 [long-lived access token](https://my.home-assistant.io/redirect/profile/)
@@ -106,7 +101,8 @@ of these runs the whole thing:
 # 0) the config (edit it once, the rest is one-liners)
 curl -fsSL https://raw.githubusercontent.com/3DJupp/ha-wrapped/main/config.example.yaml -o config.yaml
 export HA_TOKEN="eyJ..."                # secrets stay env-only
-export ANTHROPIC_API_KEY="sk-ant-..."   # optional, for the witty copy
+export ANTHROPIC_API_KEY="sk-ant-..."   # optional; without it, HA's AI Task
+                                        # writes the copy (if you have one)
 
 # uv (Linux / macOS / Windows)
 uvx --from git+https://github.com/3DJupp/ha-wrapped ha-wrapped
@@ -253,7 +249,8 @@ other or the yearly file.
 
 - Home Assistant with the recorder (default) and long-term statistics
 - Python 3.10+, `websockets`, `pyyaml`, `requests`
-- Optional: an Anthropic API key for the generated copy
+- Optional, for the generated copy: an AI Task entity in Home Assistant
+  (2025.8+, any AI integration) or an Anthropic API key
 
 ## License
 

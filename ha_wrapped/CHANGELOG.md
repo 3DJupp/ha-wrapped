@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.13
+
+- **Witty AI copy without an extra API key.** HA Wrapped can now let
+  Home Assistant's own AI write the one-liners, through the AI Task
+  (`ai_task.generate_data`). Whatever you set up in HA works: OpenAI,
+  Google Gemini, Anthropic, or a local model via Ollama. New **Witty AI
+  copy** setting: *automatic* (default), *Home Assistant AI Task*,
+  *Claude API* or *off*, plus an optional **AI Task entity** picker.
+  *automatic* keeps an existing Anthropic key in charge, so nothing changes
+  for current setups; without a key it now uses the AI Task if there is one.
+- Answers from smaller models that wrap the JSON in chatter or code fences
+  are now understood instead of falling back to plain labels.
+- The page's ⓘ panel and the log show which AI wrote the copy.
+- Home Assistant calls add-ons **apps** since 2026.2. Docs, store name and
+  description follow suit.
+
 ## 1.0.12
 
 - **More colors.** The wrapped page now rotates through 12 accent colors

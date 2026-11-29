@@ -28,7 +28,15 @@ house_name: "My Home"    # shown on the intro and outro card
 # theme: auto            # auto (follow system) | dark | light;
                          # viewers can still toggle on the page itself
 # tone: "dry, witty, deadpan"   # personality of the AI-generated copy
-                                # (only used with ANTHROPIC_API_KEY set)
+# ai_provider: auto      # who writes the witty copy:
+                         #   auto      -> Claude if ANTHROPIC_API_KEY is set,
+                         #                else Home Assistant's AI Task
+                         #   ai_task   -> HA's own AI (Settings > System >
+                         #                General > AI suggestions), no extra key
+                         #   anthropic -> Claude API (ANTHROPIC_API_KEY)
+                         #   off       -> plain labels
+# ai_task_entity: ai_task.openai_ai_task   # optional, which AI Task entity;
+                         # blank = the default one set in HA
 
 # ------------------------------------------------------------------
 # Long-term statistics (entities need a state_class).
@@ -128,7 +136,7 @@ counts:
 # ------------------------------------------------------------------
 # Not in this file (on purpose):
 #   HA_TOKEN            env var, the HA access token (recommended over token:)
-#   ANTHROPIC_API_KEY   env var, optional, enables the witty AI copy
+#   ANTHROPIC_API_KEY   env var, optional, Claude for the witty AI copy
 #   --config PATH       CLI flag, defaults to config.yaml
 #   --output PATH       CLI flag, defaults to ha_wrapped_<year>.html
 #                       (ha_wrapped_<year>-<month>.html for period: monthly)
