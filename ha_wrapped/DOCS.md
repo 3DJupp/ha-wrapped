@@ -37,29 +37,28 @@ and open the UI (sidebar **Wrapped**, or the app's **Open Web UI**).
 
 ## Use
 
-1. Fill in **General** (house name, period, language, theme, tone). Under
-   **Witty AI copy** pick who writes the one-liners (see below). The default,
-   *automatic*, needs nothing extra if Home Assistant already has an AI set
-   up.
-2. Add **Statistics** rows (energy, water, temperatures — anything with
-   long-term statistics). Pick `sum` for cumulative meters, `mean`/`max` for
-   sensors, `delta` for lifetime counters that never reset.
-3. Add **Counts** rows (state-change counts via the history API — laundry
-   loads, doorbell rings…). Comma-separate several entities to sum them into
-   one stat. `to_state` is the state whose arrivals are counted (`on`,
-   `closing`, …).
-4. **Save & Generate.** When it finishes, **Open wrapped** shows the page
-   full-screen right inside the app panel (use **← Back** to return);
-   **Download HTML** saves the self-contained file.
+1. **Wrapped**: home name, period (a year or a month; leave year and month
+   empty for the latest), language, number format and look.
+2. **Totals**: meters and sensors with long-term statistics. *Calculation*
+   is *Total* for meters (energy, water), *Average* or *Highest value* for
+   sensors, *Counter, difference* for lifetime counters that never reset.
+3. **Events**: how often something happened (laundry loads, doorbell
+   rings). *Counts when it turns* is the state that counts (`on`,
+   `closing`, ...). Several entities, comma separated, add up to one.
+   Under **More options**: *Multiply by*, decimal places, small print.
+4. **AI texts**: who writes the one-liners (see below) and in which tone.
+5. **Generate** (top card). **Open** shows the page full screen right in
+   the app; **Download HTML** saves the self-contained file. A **Save**
+   button appears as soon as you change something.
 
-## Witty AI copy
+## AI texts
 
 | Setting | What happens |
 |---|---|
-| **automatic** (default) | Claude if an Anthropic key is set, otherwise Home Assistant's AI Task, otherwise plain labels |
-| **Home Assistant AI Task** | Calls the `ai_task.generate_data` action, so whatever AI you set up in Home Assistant writes the copy (OpenAI, Google Gemini, Anthropic, Ollama and other local models). No extra key. **AI Task entity** picks one; *default* uses the one from Settings → System → General → AI suggestions, or the first AI Task entity if none is set there |
-| **Claude API** | Your own Anthropic API key, model `claude-sonnet-4-6` |
-| **off** | Your plain labels |
+| **Automatic** (default) | Claude if an Anthropic key is set, otherwise Home Assistant's AI, otherwise plain names |
+| **Home Assistant AI** | Calls the `ai_task.generate_data` action, so whatever AI you set up in Home Assistant writes the copy (OpenAI, Google Gemini, Anthropic, Ollama and other local models). No extra key. **AI entity** picks one; *Default* uses the one from Settings → System → General → AI suggestions, or the first AI Task entity if none is set there |
+| **Claude, own API key** | Your own Anthropic API key, model `claude-sonnet-4-6` |
+| **Nobody, plain names** | Your plain names |
 
 AI Task needs Home Assistant 2025.8 or newer and at least one AI
 integration that provides an AI Task entity. Local models on small
@@ -100,7 +99,8 @@ aspect_ratio: 150%
 
 ## Push notification
 
-Turn on **Push notification**, pick one or more notify services (for the
+Under **Schedule**, turn on **Push notification**, pick one or more notify
+services under **Send to** (for the
 Companion app that is `notify.mobile_app_<your phone>`;
 `notify.persistent_notification` shows it inside Home Assistant), and choose
 the day and time. Default: 1 December, 18:00.
@@ -113,7 +113,8 @@ buttons. A day in January announces the year that just ended instead. It
 goes out once a year; if Home Assistant was down, it is retried for three
 days, then skipped until next year.
 
-Title and message are optional, the defaults follow the wrapped's language.
+**Own text** (title and message) is optional, the defaults follow the
+wrapped's language.
 `{year}` and `{house}` are filled in. **Send test** sends the push right away
 with what's in the form (saved or not), pointing at the wrapped you already
 have.
