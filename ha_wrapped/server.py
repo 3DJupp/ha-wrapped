@@ -1068,520 +1068,688 @@ INDEX_HTML = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HA Wrapped</title>
 <style>
-  /* Home Assistant-flavoured palette: HA blue primary, HA's light/dark
-     surfaces, so the add-on UI sits naturally inside the sidebar. */
-  /* Light is the default; dark applies either when the system asks for it
-     (auto, no explicit data-theme) or when the Theme dropdown is set to dark.
-     The dropdown writes data-theme on <html> so the whole config UI flips
-     live, matching what the generated page will use. */
+  /* Built to read like a Home Assistant settings page: HA's default theme
+     colours and type, cards with a header, and settings rows (name and a
+     short description on the left, the control on the right). Light is the
+     default; dark follows the system (auto) or the Look setting, which
+     writes data-theme on <html>. */
   :root {
     color-scheme: light;
     --primary: #03a9f4;
-    --bg: #f5f7fa;
+    --on-primary: #ffffff;
+    --bg: #fafafa;
     --card: #ffffff;
-    --field: #ffffff;
-    --text: #212121;
-    --muted: #5b6470;
-    --border: #d4d9e0;
-    --row: #eef1f5;
+    --text: #141414;
+    --secondary: #727272;
+    --divider: rgba(0, 0, 0, .12);
+    --field: #f5f5f5;
+    --field-hover: #ececec;
+    --field-line: #949494;
+    --hover: rgba(0, 0, 0, .04);
+    --error: #db4437;
+    --track: #bdbdbd;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       color-scheme: dark;
-      --bg: #111417;
-      --card: #1c1f24;
-      --field: #22262d;
-      --text: #e1e3e6;
-      --muted: #9aa3ad;
-      --border: #3a3f47;
-      --row: #262a31;
+      --bg: #111111;
+      --card: #1c1c1c;
+      --text: #e1e1e1;
+      --secondary: #9b9b9b;
+      --divider: rgba(225, 225, 225, .12);
+      --field: #2a2a2a;
+      --field-hover: #323232;
+      --field-line: #8c8c8c;
+      --hover: rgba(255, 255, 255, .05);
+      --track: #5c5c5c;
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #111417;
-    --card: #1c1f24;
-    --field: #22262d;
-    --text: #e1e3e6;
-    --muted: #9aa3ad;
-    --border: #3a3f47;
-    --row: #262a31;
-  }
-  :root[data-theme="light"] {
-    color-scheme: light;
-    --bg: #f5f7fa;
-    --card: #ffffff;
-    --field: #ffffff;
-    --text: #212121;
-    --muted: #5b6470;
-    --border: #d4d9e0;
-    --row: #eef1f5;
+    --bg: #111111;
+    --card: #1c1c1c;
+    --text: #e1e1e1;
+    --secondary: #9b9b9b;
+    --divider: rgba(225, 225, 225, .12);
+    --field: #2a2a2a;
+    --field-hover: #323232;
+    --field-line: #8c8c8c;
+    --hover: rgba(255, 255, 255, .05);
+    --track: #5c5c5c;
   }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         margin: 0; padding: 1.5rem 2rem; max-width: 1240px; margin-inline: auto;
-         line-height: 1.45; background: var(--bg); color: var(--text); }
-  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
-  h2 { font-size: 1.1rem; margin: 1.75rem 0 .5rem; }
-  p.sub { color: var(--muted); margin: 0 0 1rem; }
-  fieldset { border: 1px solid var(--border); background: var(--card);
-             border-radius: 12px; padding: 1rem; margin: 0 0 1rem; }
-  label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: .15rem; }
-  input, select, textarea { width: 100%; padding: .5rem .6rem; border-radius: 8px;
-    border: 1px solid var(--border); background: var(--field);
-    color: var(--text); font: inherit; }
-  select option { background: var(--field); color: var(--text); }
-  input:focus, select:focus, textarea:focus {
-    outline: none; border-color: var(--primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent); }
-  .grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-  /* each cell stacks label over input; the label takes the slack so the
-     inputs line up along the bottom even when a long (e.g. French) label
-     wraps to two lines instead of shoving its field out of the row */
-  .grid > div { display: flex; flex-direction: column; }
-  .grid > div > label { flex: 1; }
-  .row { display: grid; gap: .6rem; align-items: end;
-         grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) 2.5rem;
-         padding: .7rem; border-radius: 10px;
-         background: var(--row); margin-bottom: .5rem; }
-  .row .del { height: 2.3rem; align-self: end; border: none; cursor: pointer;
-    border-radius: 8px; background: #d9534f22; color: #d9534f; font-size: 1.1rem; }
-  button { cursor: pointer; font: inherit; }
-  .btn { padding: .6rem 1.1rem; border-radius: 10px; border: none;
-         background: var(--primary); color: #fff; font-weight: 600; }
-  .btn.secondary { background: transparent; color: var(--text);
-    border: 1px solid var(--border); }
-  .add { margin-top: .25rem; padding: .4rem .8rem; border-radius: 8px;
-    border: 1px solid var(--border); background: transparent; color: var(--text); }
-  .bar { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center;
-         position: sticky; bottom: 0; padding: 1rem 0;
-         background: linear-gradient(transparent, var(--bg) 40%); }
-  #log { white-space: pre-wrap; font-family: ui-monospace, monospace;
-    font-size: .8rem; background: var(--row);
-    border-radius: 10px; padding: .75rem; margin-top: .75rem; display: none;
-    max-height: 320px; overflow: auto; }
-  .links { margin-top: .75rem; display: none; gap: .75rem; flex-wrap: wrap; }
-  .muted { color: var(--muted); font-size: .8rem; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/20px Roboto, Noto, "Noto Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  .page { max-width: 900px; margin: 0 auto; padding: 24px 16px 104px; }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 400; margin: 0 4px 16px; }
 
-  /* phones: give the fields room to breathe instead of cramming five
-     columns into a 360px screen. Two columns, a bit more padding, and the
-     remove button drops to its own full-width line so it can't be mistaken
-     for one of the fields. */
+  /* ---- cards and rows */
+  .card { background: var(--card); border: 1px solid var(--divider);
+    border-radius: 12px; margin: 0 0 16px; }
+  .card > h2 { font-size: 20px; line-height: 28px; font-weight: 400;
+    margin: 0; padding: 16px 16px 0; }
+  .card > .intro { margin: 4px 16px 8px; color: var(--secondary); }
+  .row { display: flex; align-items: center; gap: 16px;
+    padding: 10px 16px; min-height: 64px; }
+  .row .info { flex: 1 1 auto; min-width: 0; }
+  .row .name { font-size: 16px; line-height: 24px; }
+  .row .desc { color: var(--secondary); }
+  .row .ctl { flex: 0 0 280px; display: flex; gap: 8px; align-items: center; }
+  .row .ctl > * { flex: 1 1 0; min-width: 0; }
+  .row .ctl.when { flex-basis: 400px; }
+  .row.block { display: block; }
+  .row.block .ctl { margin-top: 8px; }
+  .actions { display: flex; align-items: center; justify-content: flex-end;
+    gap: 8px; flex-wrap: wrap; padding: 8px; border-top: 1px solid var(--divider); }
+  .actions .status { flex: 1 1 auto; color: var(--secondary); padding: 0 8px; }
   @media (max-width: 600px) {
-    body { padding: 1.25rem 1rem; }
-    fieldset { padding: 1rem .85rem; }
-    .grid { grid-template-columns: 1fr 1fr; gap: .9rem 1rem; }
-    .row { grid-template-columns: 1fr 1fr; gap: .7rem .9rem; padding: .9rem; }
-    .row .del { grid-column: 1 / -1; width: 100%; height: 2.1rem; }
-    .bar { gap: .5rem; }
-    .bar .btn { flex: 1 1 auto; }
-  }
-  @media (max-width: 380px) {
-    .grid, .row { grid-template-columns: 1fr; }
+    .page { padding: 16px 8px 104px; }
+    .row { flex-wrap: wrap; gap: 8px; }
+    .row .ctl { flex: 1 1 100%; }
   }
 
-  /* custom entity combobox — replaces native datalist (unreliable in HA app) */
+  /* ---- fields: HA's filled text field */
+  input, select { width: 100%; height: 48px; padding: 0 12px; font: inherit;
+    font-size: 16px; color: var(--text); background: var(--field);
+    border: none; border-bottom: 1px solid var(--field-line);
+    border-radius: 4px 4px 0 0; appearance: none; -webkit-appearance: none; }
+  select { padding-right: 32px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--secondary) 50%),
+                      linear-gradient(-45deg, transparent 50%, var(--secondary) 50%);
+    background-size: 5px 5px; background-repeat: no-repeat;
+    background-position: calc(100% - 17px) 22px, calc(100% - 12px) 22px; }
+  select option { background: var(--card); color: var(--text); }
+  input:hover, select:hover { background-color: var(--field-hover); }
+  input:focus, select:focus { outline: none; border-bottom: 2px solid var(--primary); }
+  input::placeholder { color: var(--secondary); }
+  .lbl { display: block; font-size: 12px; line-height: 16px; color: var(--secondary);
+    margin: 0 0 4px 2px; }
+
+  /* ---- switch */
+  .switch { flex: 0 0 auto !important; appearance: none; -webkit-appearance: none;
+    width: 36px; height: 14px; border-radius: 7px; background: var(--track);
+    position: relative; cursor: pointer; border: 0; padding: 0; margin: 0 10px; }
+  .switch::after { content: ""; position: absolute; top: -3px; left: -4px;
+    width: 20px; height: 20px; border-radius: 50%; background: #fafafa;
+    box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: transform .15s; }
+  .switch:checked { background: color-mix(in srgb, var(--primary) 50%, transparent); }
+  .switch:checked::after { background: var(--primary); transform: translateX(20px); }
+  .switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+  .row .ctl.end { justify-content: flex-end; }
+
+  /* ---- buttons */
+  button { font: inherit; cursor: pointer; }
+  .btn { height: 36px; padding: 0 16px; border-radius: 18px; border: none;
+    font-size: 14px; font-weight: 500; background: transparent; color: var(--primary); }
+  .btn:hover { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+  .btn.filled { background: var(--primary); color: var(--on-primary); }
+  .btn.filled:hover { filter: brightness(1.06); }
+  .btn.danger { color: var(--error); }
+  .btn.danger:hover { background: color-mix(in srgb, var(--error) 10%, transparent); }
+  .btn[disabled] { opacity: .5; cursor: default; }
+  .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* save button appears once something changed, like HA's editors */
+  .fab { position: fixed; right: 24px; bottom: 24px; z-index: 50; height: 48px;
+    padding: 0 22px; border-radius: 24px; font-size: 15px;
+    box-shadow: 0 3px 8px rgba(0,0,0,.25); transform: translateY(96px);
+    visibility: hidden; transition: transform .2s, visibility 0s .2s; }
+  .fab.show { transform: none; visibility: visible; transition: transform .2s; }
+
+  /* ---- data entries (totals / events) */
+  .item { border-top: 1px solid var(--divider); }
+  .item-head { display: flex; align-items: center; gap: 12px; width: 100%;
+    min-height: 56px; padding: 8px 16px; background: none; border: none;
+    color: inherit; text-align: left; }
+  .item-head:hover { background: var(--hover); }
+  .item-title { font-size: 16px; line-height: 24px; }
+  .item-sub { color: var(--secondary); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .item-text { flex: 1 1 auto; min-width: 0; }
+  .chev { flex: 0 0 auto; width: 24px; height: 24px; fill: var(--secondary);
+    transition: transform .15s; }
+  .item.open .chev { transform: rotate(180deg); }
+  .item-body { display: none; padding: 4px 16px 8px; }
+  .item.open .item-body { display: block; }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .fields .wide { grid-column: 1 / -1; }
+  @media (max-width: 600px) { .fields { grid-template-columns: 1fr; } }
+  details.more { margin-top: 12px; }
+  details.more > summary, details.adv > summary { cursor: pointer; color: var(--primary);
+    font-weight: 500; list-style: none; padding: 6px 0; }
+  details.more > summary::-webkit-details-marker,
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.more[open] > summary { margin-bottom: 8px; }
+  .item-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+  details.adv { padding: 0; }
+  details.adv > summary { color: var(--text); font-weight: 400; font-size: 20px;
+    line-height: 28px; padding: 16px; display: flex; align-items: center; }
+  details.adv > summary .chev { margin-left: auto; }
+  details.adv[open] > summary .chev { transform: rotate(180deg); }
+  .note { margin: 0 16px 12px; color: var(--secondary); overflow-wrap: anywhere; }
+  .note code { font-size: 13px; }
+
+  /* entity picker (replaces the native datalist, unreliable in the HA app) */
   .combo { position: relative; }
-  .combo-list {
-    position: absolute; left: 0; top: 100%; z-index: 600;
-    /* entity_id is always the first (left) field, so a list wider than its
-       narrow mobile cell can spill to the right and stay readable without
-       running off-screen */
-    min-width: 240px; max-width: min(92vw, 420px); width: max-content;
-    background: var(--card); border: 1px solid var(--primary);
-    border-top: none; border-radius: 0 0 8px 8px;
-    max-height: 220px; overflow-y: auto; display: none;
-    box-shadow: 0 6px 18px rgba(0,0,0,.22);
-  }
+  .combo-list { position: absolute; left: 0; right: 0; top: 100%; z-index: 600;
+    background: var(--card); border: 1px solid var(--divider); border-radius: 0 0 8px 8px;
+    max-height: 240px; overflow-y: auto; display: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,.2); }
   .combo.open .combo-list { display: block; }
-  .combo-item {
-    padding: .38rem .6rem; cursor: pointer; font-size: .8rem;
-    line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    border-bottom: 1px solid var(--border);
-  }
-  .combo-item:last-child { border-bottom: none; }
-  .combo-item:hover, .combo-item.hi { background: color-mix(in srgb, var(--primary) 18%, transparent); }
-  .combo-sub { color: var(--muted); font-size: .72rem;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .combo-empty { padding: .38rem .6rem; font-size: .8rem; color: var(--muted); }
+  .combo-item { padding: 8px 12px; cursor: pointer; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .combo-item:hover, .combo-item.hi { background: var(--hover); }
+  .combo-sub { color: var(--secondary); font-size: 12px; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .combo-empty { padding: 8px 12px; color: var(--secondary); }
 
-  /* full-screen viewer: the generated wrapped is shown right here in the
-     add-on panel (in an isolated iframe) instead of a new browser tab --
-     Home Assistant rejects Ingress URLs opened as a top-level new tab. */
+  #log { white-space: pre-wrap; font: 12px/18px ui-monospace, "Roboto Mono", monospace;
+    background: var(--field); border-radius: 8px; padding: 12px; margin: 0 16px 12px;
+    max-height: 320px; overflow: auto; }
+
+  /* full-screen viewer for the generated page (Ingress URLs can't be opened
+     as a new top-level tab, Home Assistant answers those with 401) */
   .viewer { position: fixed; inset: 0; z-index: 1000; background: var(--bg);
     display: none; flex-direction: column; }
   .viewer.open { display: flex; }
-  .viewer-bar { flex: 0 0 auto; padding: .5rem .75rem;
-    border-bottom: 1px solid var(--border); background: var(--card); }
+  .viewer-bar { flex: 0 0 auto; display: flex; align-items: center; height: 56px;
+    padding: 0 8px; border-bottom: 1px solid var(--divider); background: var(--card); }
   .viewer iframe { flex: 1 1 auto; width: 100%; border: 0; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M7.41 8.58 12 13.17l4.59-4.59L18 10l-6 6-6-6z"/></symbol>
+</svg>
+<div class="page">
   <h1 data-i18n="title">HA Wrapped</h1>
-  <p class="sub" data-i18n="subtitle">Your home's year (or month) in review,
-     configured right here and served inside Home Assistant.</p>
 
-  <fieldset>
-    <h2 style="margin-top:0" data-i18n="sec_general">General</h2>
-    <div class="grid">
-      <div><label data-i18n="l_house">House name</label><input id="house_name"></div>
-      <div><label data-i18n="l_period">Period</label>
-        <select id="period"><option value="yearly" data-i18n="opt_yearly">yearly</option>
-          <option value="monthly" data-i18n="opt_monthly">monthly</option></select></div>
-      <div><label data-i18n="l_year">Year (optional)</label><input id="year" type="number" data-i18n-ph="ph_auto" placeholder="auto"></div>
-      <div><label data-i18n="l_month">Month (monthly only)</label><input id="month" type="number" min="1" max="12" data-i18n-ph="ph_auto" placeholder="auto"></div>
-      <div><label data-i18n="l_language">Language</label>
-        <select id="language">
-          <option value="en">English</option>
-          <option value="de">Deutsch</option>
-          <option value="fr">Français</option>
-          <option value="es">Español</option>
-          <option value="it">Italiano</option>
-          <option value="nl">Nederlands</option>
-          <option value="pt">Português</option>
-        </select></div>
-      <div><label data-i18n="l_numfmt">Number format</label>
-        <select id="number_format">
-          <option value="comma_dot">1,234.5</option>
-          <option value="dot_comma">1.234,5</option>
-          <option value="space_comma">1 234,5</option>
-          <option value="plain_dot">1234.5</option>
-          <option value="plain_comma">1234,5</option>
-        </select></div>
-      <div><label data-i18n="l_theme">Theme</label>
-        <select id="theme"><option value="auto" data-i18n="opt_auto">auto</option>
-          <option value="dark" data-i18n="opt_dark">dark</option>
-          <option value="light" data-i18n="opt_light">light</option></select></div>
-      <div><label data-i18n="l_tz">Timezone offset</label><input id="tz_offset" placeholder="+01:00"></div>
-      <div><label data-i18n="l_auto">Auto-generate</label>
-        <select id="auto_generate">
-          <option value="off" data-i18n="opt_off">off</option>
-          <option value="monthly" data-i18n="opt_monthly">monthly</option>
-          <option value="yearly" data-i18n="opt_yearly">yearly</option>
-          <option value="both" data-i18n="opt_both">monthly + yearly</option>
-        </select></div>
+  <div class="card" id="latest">
+    <h2 data-i18n="sec_latest">Your wrapped</h2>
+    <p class="intro" id="latest_text"></p>
+    <pre id="log" hidden></pre>
+    <div class="actions">
+      <span class="status" id="status"></span>
+      <button class="btn" id="lnk_dl" onclick="downloadWrapped()" data-i18n="btn_download" hidden>Download HTML</button>
+      <button class="btn" id="lnk_view" onclick="openWrapped()" data-i18n="btn_open" hidden>Open</button>
+      <button class="btn filled" id="genbtn" onclick="generate()" data-i18n="btn_generate">Generate</button>
     </div>
-    <div style="margin-top:.75rem"><label data-i18n="l_tone">Tone (AI copy personality)</label><input id="tone"></div>
-    <div class="grid" style="margin-top:.75rem">
-      <div><label data-i18n="l_ai">Witty AI copy</label>
-        <select id="ai_provider">
-          <option value="auto" data-i18n="opt_ai_auto">automatic</option>
-          <option value="ai_task" data-i18n="opt_ai_task">Home Assistant AI Task</option>
-          <option value="anthropic" data-i18n="opt_ai_anthropic">Claude API (own key)</option>
-          <option value="off" data-i18n="opt_ai_off">off (plain labels)</option>
-        </select></div>
-      <div id="ai_task_wrap"><label data-i18n="l_aientity">AI Task entity</label>
-        <select id="ai_task_entity"><option value="" data-i18n="opt_aientity_default">default from HA settings</option></select></div>
-    </div>
-    <p class="muted" data-i18n="help_ai">AI Task uses the AI you already set up in Home Assistant (OpenAI, Gemini, Ollama ...), no extra key. Only the totals are sent, never your history.</p>
-    <div id="apikey_wrap" style="margin-top:.75rem"><label data-i18n="l_apikey">Anthropic API key (only for the Claude API)</label>
-      <input id="anthropic_api_key" type="password" data-i18n-ph="ph_apikey" placeholder="sk-ant-..."></div>
-  </fieldset>
+  </div>
 
-  <fieldset>
-    <h2 style="margin-top:0" data-i18n="sec_notify">Push notification</h2>
-    <p class="muted" data-i18n="help_notify">Once a year on the day you pick, HA Wrapped renders the year so far and sends a push. Tapping it opens the wrapped.</p>
-    <div class="grid">
-      <div><label data-i18n="l_notify">Send</label>
-        <select id="notify_enabled"><option value="off" data-i18n="opt_off">off</option>
-          <option value="on" data-i18n="opt_on">on</option></select></div>
-      <div><label data-i18n="l_nday">Day</label><input id="notify_day" type="number" min="1" max="31" placeholder="1"></div>
-      <div><label data-i18n="l_nmonth">Month</label><select id="notify_month"></select></div>
-      <div><label data-i18n="l_ntime">Time</label><input id="notify_time" type="time" placeholder="18:00"></div>
+  <div class="card">
+    <h2 data-i18n="sec_wrapped">Wrapped</h2>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_house">Home name</div>
+        <div class="desc" data-i18n="d_house">Shown on the first and last page.</div></div>
+      <div class="ctl"><input id="house_name"></div>
     </div>
-    <div id="ntargets_wrap" style="margin-top:.75rem"></div>
-    <div class="grid" style="margin-top:.75rem">
-      <div><label data-i18n="l_ntitle">Title (optional)</label><input id="notify_title"></div>
-      <div><label data-i18n="l_nmsg">Message (optional)</label><input id="notify_message"></div>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_period">Period</div>
+        <div class="desc" data-i18n="d_period">Leave year and month empty for the latest one.</div></div>
+      <div class="ctl">
+        <select id="period"><option value="yearly" data-i18n="opt_p_year">Year</option>
+          <option value="monthly" data-i18n="opt_p_month">Month</option></select>
+        <input id="year" type="number" inputmode="numeric" aria-label="year">
+        <input id="month" type="number" inputmode="numeric" min="1" max="12" aria-label="month">
+      </div>
     </div>
-    <div class="bar" style="margin-top:.75rem">
-      <button class="btn secondary" onclick="testNotify()" id="ntestbtn" data-i18n="btn_ntest">Send test</button>
-      <span id="nstatus" class="muted"></span>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_language">Language</div>
+        <div class="desc" data-i18n="d_language">For the wrapped and for this page.</div></div>
+      <div class="ctl"><select id="language">
+        <option value="en">English</option><option value="de">Deutsch</option>
+        <option value="fr">Français</option><option value="es">Español</option>
+        <option value="it">Italiano</option><option value="nl">Nederlands</option>
+        <option value="pt">Português</option></select></div>
     </div>
-  </fieldset>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_numfmt">Number format</div></div>
+      <div class="ctl"><select id="number_format">
+        <option value="comma_dot">1,234.5</option><option value="dot_comma">1.234,5</option>
+        <option value="space_comma">1 234,5</option><option value="plain_dot">1234.5</option>
+        <option value="plain_comma">1234,5</option></select></div>
+    </div>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_theme">Look</div>
+        <div class="desc" data-i18n="d_theme">People viewing it can still switch.</div></div>
+      <div class="ctl"><select id="theme"><option value="auto" data-i18n="opt_auto">Automatic</option>
+        <option value="dark" data-i18n="opt_dark">Dark</option>
+        <option value="light" data-i18n="opt_light">Light</option></select></div>
+    </div>
+  </div>
 
-  <fieldset>
-    <h2 style="margin-top:0" data-i18n="sec_statistics">Statistics</h2>
-    <p class="muted" data-i18n="help_stats">Long-term statistics (energy, water,
-       temperatures). The picker lists entities that actually have statistics.</p>
+  <div class="card">
+    <h2 data-i18n="sec_stats">Totals</h2>
+    <p class="intro" data-i18n="d_stats">Meters and sensors with long-term statistics, like energy, water or temperature.</p>
     <div id="statistics"></div>
-    <button class="add" onclick="addStat()" data-i18n="btn_addstat">+ Add statistic</button>
-  </fieldset>
+    <div class="actions"><button class="btn" onclick="addStat(undefined, true)" data-i18n="btn_addstat">Add total</button></div>
+  </div>
 
-  <fieldset>
-    <h2 style="margin-top:0" data-i18n="sec_counts">Counts</h2>
-    <p class="muted" data-i18n="help_counts">State-change counts via the history
-       API (laundry loads, doorbell rings). Comma-separate several entities to
-       sum them as one.</p>
+  <div class="card">
+    <h2 data-i18n="sec_counts">Events</h2>
+    <p class="intro" data-i18n="d_counts">How often something happened, like laundry loads or doorbell rings.</p>
     <div id="counts"></div>
-    <button class="add" onclick="addCount()" data-i18n="btn_addcount">+ Add count</button>
-  </fieldset>
-
-  <div class="bar">
-    <button class="btn secondary" onclick="saveConfig()" data-i18n="btn_save">Save</button>
-    <button class="btn" onclick="generate()" id="genbtn" data-i18n="btn_generate">Save &amp; Generate</button>
-    <span id="status" class="muted"></span>
+    <div class="actions"><button class="btn" onclick="addCount(undefined, true)" data-i18n="btn_addcount">Add event</button></div>
   </div>
-  <div class="links" id="links">
-    <button class="btn secondary" id="lnk_view" onclick="openWrapped()" data-i18n="link_open">Open wrapped</button>
-    <button class="btn secondary" id="lnk_dl" onclick="downloadWrapped()" data-i18n="link_download">Download HTML</button>
-  </div>
-  <p class="muted" id="dash_hint" data-i18n="dash_hint">For dashboards, embed /local/ha-wrapped/latest.html — it always shows the newest run (no browser cache).</p>
-  <p class="muted" id="auto_status"></p>
-  <pre id="log"></pre>
 
-  <div id="viewer" class="viewer">
-    <div class="viewer-bar">
-      <button class="btn secondary" onclick="closeWrapped()" data-i18n="link_back">← Back</button>
+  <div class="card">
+    <h2 data-i18n="sec_ai">AI texts</h2>
+    <p class="intro" data-i18n="d_ai">A short line for every number. Only the totals are sent, never your history.</p>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_ai">Written by</div></div>
+      <div class="ctl"><select id="ai_provider">
+        <option value="auto" data-i18n="opt_ai_auto">Automatic</option>
+        <option value="ai_task" data-i18n="opt_ai_task">Home Assistant AI</option>
+        <option value="anthropic" data-i18n="opt_ai_anthropic">Claude, own API key</option>
+        <option value="off" data-i18n="opt_ai_off">Nobody, plain names</option></select></div>
     </div>
-    <iframe id="viewer-frame" title="HA Wrapped"></iframe>
+    <div class="row" id="ai_task_wrap">
+      <div class="info"><div class="name" data-i18n="l_aientity">AI entity</div>
+        <div class="desc" data-i18n="d_aientity">Set up in Home Assistant under Settings, System, General.</div></div>
+      <div class="ctl"><select id="ai_task_entity"><option value="" data-i18n="opt_aientity_default">Default</option></select></div>
+    </div>
+    <div class="row" id="apikey_wrap">
+      <div class="info"><div class="name" data-i18n="l_apikey">Anthropic API key</div>
+        <div class="desc" data-i18n="d_apikey">Only needed for Claude.</div></div>
+      <div class="ctl"><input id="anthropic_api_key" type="password" autocomplete="off" data-i18n-ph="ph_apikey" placeholder="sk-ant-"></div>
+    </div>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_tone">Tone</div>
+        <div class="desc" data-i18n="d_tone">In your own words.</div></div>
+      <div class="ctl"><input id="tone"></div>
+    </div>
   </div>
+
+  <div class="card">
+    <h2 data-i18n="sec_schedule">Schedule</h2>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_auto">Create automatically</div>
+        <div class="desc" data-i18n="d_auto">Right after a month or year ends.</div></div>
+      <div class="ctl"><select id="auto_generate">
+        <option value="off" data-i18n="opt_off">Off</option>
+        <option value="monthly" data-i18n="opt_a_month">Every month</option>
+        <option value="yearly" data-i18n="opt_a_year">Every year</option>
+        <option value="both" data-i18n="opt_both">Every month and year</option></select></div>
+    </div>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_notify">Push notification</div>
+        <div class="desc" data-i18n="d_notify">Once a year with the year so far. Tapping it opens the wrapped.</div></div>
+      <div class="ctl end"><input type="checkbox" class="switch" id="notify_enabled" role="switch"></div>
+    </div>
+    <div id="notify_more">
+      <div class="row">
+        <div class="info"><div class="name" data-i18n="l_nwhen">Day and time</div></div>
+        <div class="ctl when">
+          <input id="notify_day" type="number" inputmode="numeric" min="1" max="31" placeholder="1" style="flex:0 0 64px">
+          <select id="notify_month"></select>
+          <input id="notify_time" type="time" style="flex:0 0 128px">
+        </div>
+      </div>
+      <div class="row block">
+        <div class="info"><div class="name" data-i18n="l_ntargets">Send to</div>
+          <div class="desc" data-i18n="d_ntargets">One or more notify services, usually your phone.</div></div>
+        <div class="ctl" id="ntargets_wrap"></div>
+      </div>
+      <div class="row block">
+        <details class="more" style="margin:0">
+          <summary data-i18n="l_ntext">Own text</summary>
+          <div class="desc" data-i18n="d_ntext" style="margin-bottom:8px">{year} and {house} are filled in.</div>
+          <div class="fields">
+            <div class="wide"><input id="notify_title" aria-label="title"></div>
+            <div class="wide"><input id="notify_message" aria-label="message"></div>
+          </div>
+        </details>
+      </div>
+    </div>
+    <div class="actions" id="notify_actions">
+      <span class="status" id="nstatus"></span>
+      <button class="btn" onclick="testNotify()" id="ntestbtn" data-i18n="btn_ntest">Send test</button>
+    </div>
+  </div>
+
+  <details class="card adv">
+    <summary><span data-i18n="sec_advanced">Advanced</span><svg class="chev"><use href="#chev"/></svg></summary>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_tz">Time zone offset</div>
+        <div class="desc" data-i18n="d_tz">Where days, months and years begin.</div></div>
+      <div class="ctl"><input id="tz_offset" placeholder="+01:00"></div>
+    </div>
+    <p class="note" id="dash_hint"></p>
+    <p class="note" id="auto_hint"></p>
+  </details>
+</div>
+
+<button class="btn filled fab" id="savebtn" onclick="saveConfig()" data-i18n="btn_save">Save</button>
+
+<div id="viewer" class="viewer">
+  <div class="viewer-bar">
+    <button class="btn" onclick="closeWrapped()" data-i18n="btn_close">Close</button>
+  </div>
+  <iframe id="viewer-frame" title="HA Wrapped"></iframe>
+</div>
 
 <script>
 const $ = id => document.getElementById(id);
-const GEN = ["sum","mean","max","delta"];
 
-// UI strings per language. The wrapped *output* language is a separate thing
-// (it can be any language Claude handles); this only translates this config
-// page so it switches the moment you pick a language above.
+// UI strings per language (this page only; the wrapped itself is translated
+// in the engine). Plain, short, sentence case.
 const I18N = {
   en: {
     title:"HA Wrapped",
-    subtitle:"Your home's year (or month) in review, configured right here and served inside Home Assistant.",
-    sec_general:"General", sec_statistics:"Statistics", sec_counts:"Counts",
-    l_house:"House name", l_period:"Period", l_year:"Year (optional)",
-    l_month:"Month (monthly only)", l_language:"Language",
-    l_numfmt:"Number format", l_theme:"Theme", l_tz:"Timezone offset",
-    l_tone:"Tone (AI copy personality)",
-    l_apikey:"Anthropic API key (only for the Claude API)",
-    opt_yearly:"yearly", opt_monthly:"monthly",
-    opt_auto:"auto", opt_dark:"dark", opt_light:"light",
-    ph_auto:"auto", ph_apikey:"sk-ant-...",
-    help_stats:"Long-term statistics (energy, water, temperatures). The picker lists entities that actually have statistics.",
-    help_counts:"State-change counts via the history API (laundry loads, doorbell rings). Comma-separate several entities to sum them as one.",
-    btn_addstat:"+ Add statistic", btn_addcount:"+ Add count",
-    btn_save:"Save", btn_generate:"Save & Generate",
-    link_open:"Open wrapped", link_download:"Download HTML", link_back:"← Back",
-    dash_hint:"For dashboards, embed /local/ha-wrapped/latest.html — it always shows the newest run (no browser cache).",
-    auto_next:"Next automatic run:", auto_last:"Last run:", auto_ok:"ok", auto_failed:"failed",
-    auto_retry:"Will retry, last error:",
-    auto_stdin:"Own schedule? An automation can call hassio.addon_stdin with addon: {slug} and input: generate (or monthly, yearly, this_month).",
-    l_auto:"Auto-generate", opt_off:"off", opt_both:"monthly + yearly",
-    col_entity:"entity", col_entities:"entity(ies)", col_label:"label",
-    col_aggregate:"aggregate", col_unit:"unit", col_scale:"scale",
-    col_decimals:"decimals", col_footnote:"footnote", col_tostate:"to_state",
-    st_saved:"Saved ✓", st_savefail:"Save failed", st_working:"Working...",
-    st_generating:"Generating...", st_done:"Done ✓",
-    st_failed:"Failed", st_error:"Error",
-    pick_none:"No matching entities. Type the full ID.",
-    pick_loading:"Loading entities…",
-    l_ai:"Witty AI copy", opt_ai_auto:"automatic", opt_ai_task:"Home Assistant AI Task", opt_ai_anthropic:"Claude API (own key)", opt_ai_off:"off (plain labels)", l_aientity:"AI Task entity", opt_aientity_default:"default from HA settings", help_ai:"AI Task uses the AI you already set up in Home Assistant (OpenAI, Gemini, Ollama ...), no extra key. Only the totals are sent, never your history.",
-    sec_notify:"Push notification", help_notify:"Once a year on the day you pick, HA Wrapped renders the year so far and sends a push. Tapping it opens the wrapped. A day in January announces the year that just ended. {year} and {house} work in title and message.", l_notify:"Send", opt_on:"on", l_nday:"Day", l_nmonth:"Month", l_ntime:"Time", l_ntargets:"Notify services", ph_ntargets:"notify.mobile_app_... (pick one or more)", l_ntitle:"Title (optional)", l_nmsg:"Message (optional)", btn_ntest:"Send test", st_nsent:"Test sent ✓", st_nfail:"Test failed", st_nnotarget:"Pick at least one notify service first.", auto_nextpush:"Next push:",
+    sec_latest:"Your wrapped", latest_none:"Nothing generated yet. Pick your totals and events below, then tap Generate.",
+    btn_open:"Open", btn_download:"Download HTML", btn_generate:"Generate", btn_save:"Save", btn_close:"Close",
+    sec_wrapped:"Wrapped",
+    l_house:"Home name", d_house:"Shown on the first and last page.",
+    l_period:"Period", d_period:"Leave year and month empty for the latest one.",
+    opt_p_year:"Year", opt_p_month:"Month",
+    l_language:"Language", d_language:"For the wrapped and for this page.",
+    l_numfmt:"Number format",
+    l_theme:"Look", d_theme:"People viewing it can still switch.",
+    opt_auto:"Automatic", opt_dark:"Dark", opt_light:"Light",
+    sec_stats:"Totals", d_stats:"Meters and sensors with long-term statistics, like energy, water or temperature.",
+    sec_counts:"Events", d_counts:"How often something happened, like laundry loads or doorbell rings.",
+    btn_addstat:"Add total", btn_addcount:"Add event",
+    f_entity:"Entity", f_entities:"Entities (several add up)", f_label:"Name",
+    f_aggregate:"Calculation", agg_sum:"Total", agg_mean:"Average", agg_max:"Highest value",
+    agg_delta:"Counter, difference",
+    f_unit:"Unit", f_tostate:"Counts when it turns", f_scale:"Multiply by",
+    f_decimals:"Decimal places", f_footnote:"Small print", f_more:"More options",
+    btn_remove:"Remove", item_new:"New entry",
+    sec_ai:"AI texts", d_ai:"A short line for every number. Only the totals are sent, never your history.",
+    l_ai:"Written by", opt_ai_auto:"Automatic", opt_ai_task:"Home Assistant AI",
+    opt_ai_anthropic:"Claude, own API key", opt_ai_off:"Nobody, plain names",
+    l_aientity:"AI entity", d_aientity:"Set up in Home Assistant under Settings, System, General.",
+    opt_aientity_default:"Default",
+    l_apikey:"Anthropic API key", d_apikey:"Only needed for Claude.", ph_apikey:"sk-ant-",
+    l_tone:"Tone", d_tone:"In your own words.",
+    sec_schedule:"Schedule",
+    l_auto:"Create automatically", d_auto:"Right after a month or year ends.",
+    opt_off:"Off", opt_a_month:"Every month", opt_a_year:"Every year", opt_both:"Every month and year",
+    l_notify:"Push notification", d_notify:"Once a year with the year so far. Tapping it opens the wrapped.",
+    l_nwhen:"Day and time", l_ntargets:"Send to", d_ntargets:"One or more notify services, usually your phone.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Own text", d_ntext:"{year} and {house} are filled in.",
+    btn_ntest:"Send test", st_nsent:"Test sent", st_nfail:"Test failed", st_nnotarget:"Pick where to send it first.",
+    sec_advanced:"Advanced", l_tz:"Time zone offset", d_tz:"Where days, months and years begin.",
+    dash_hint:"For a dashboard, show {url} in a webpage card. It always has the newest one.",
+    auto_stdin:"Your own schedule: an automation can call {action} with addon: {slug} and input: generate (or monthly, yearly, this_month).",
+    auto_next:"Next automatic run:", auto_nextpush:"Next push:", auto_last:"Last run:",
+    auto_ok:"done", auto_failed:"failed", auto_retry:"Trying again. Last error:",
+    st_saved:"Saved", st_savefail:"Could not save", st_working:"Working", st_generating:"Generating",
+    st_done:"Done", st_failed:"Failed, see the log", st_error:"Error",
+    pick_none:"No match. Type the full entity ID.", pick_loading:"Loading entities",
   },
   de: {
     title:"HA Wrapped",
-    subtitle:"Das Jahr (oder der Monat) deines Zuhauses im Rückblick, direkt hier eingerichtet und in Home Assistant angezeigt.",
-    sec_general:"Allgemein", sec_statistics:"Statistiken", sec_counts:"Zählungen",
-    l_house:"Name des Zuhauses", l_period:"Zeitraum", l_year:"Jahr (optional)",
-    l_month:"Monat (nur monatlich)", l_language:"Sprache",
-    l_numfmt:"Zahlenformat", l_theme:"Design", l_tz:"Zeitzonen-Offset",
-    l_tone:"Tonfall (Stil der KI-Texte)",
-    l_apikey:"Anthropic API-Key (nur für die Claude-API)",
-    opt_yearly:"jährlich", opt_monthly:"monatlich",
-    opt_auto:"automatisch", opt_dark:"dunkel", opt_light:"hell",
-    ph_auto:"automatisch", ph_apikey:"sk-ant-...",
-    help_stats:"Langzeitstatistiken (Energie, Wasser, Temperaturen). Die Auswahl listet Entitäten, die tatsächlich Statistiken haben.",
-    help_counts:"Zustandswechsel über die Verlaufs-API (Waschgänge, Türklingeln). Mehrere Entitäten mit Komma trennen, um sie zusammenzuzählen.",
-    btn_addstat:"+ Statistik hinzufügen", btn_addcount:"+ Zählung hinzufügen",
-    btn_save:"Speichern", btn_generate:"Speichern & Erstellen",
-    link_open:"Wrapped öffnen", link_download:"HTML herunterladen", link_back:"← Zurück",
-    dash_hint:"Für Dashboards /local/ha-wrapped/latest.html einbinden — zeigt immer den neuesten Lauf (kein Browser-Cache).",
-    auto_next:"Nächster automatischer Lauf:", auto_last:"Letzter Lauf:", auto_ok:"ok", auto_failed:"fehlgeschlagen",
-    auto_retry:"Neuer Versuch folgt, letzter Fehler:",
-    auto_stdin:"Eigener Zeitplan? Eine Automation kann hassio.addon_stdin mit addon: {slug} und input: generate (oder monthly, yearly, this_month) aufrufen.",
-    l_auto:"Automatisch erstellen", opt_off:"aus", opt_both:"monatlich + jährlich",
-    col_entity:"Entität", col_entities:"Entität(en)", col_label:"Bezeichnung",
-    col_aggregate:"Aggregat", col_unit:"Einheit", col_scale:"Faktor",
-    col_decimals:"Dezimalstellen", col_footnote:"Fußnote", col_tostate:"Zielzustand",
-    st_saved:"Gespeichert ✓", st_savefail:"Speichern fehlgeschlagen",
-    st_working:"Arbeite...", st_generating:"Erstelle...", st_done:"Fertig ✓",
-    st_failed:"Fehlgeschlagen", st_error:"Fehler",
-    pick_none:"Keine passende Entität. ID direkt eingeben.",
-    pick_loading:"Entitäten werden geladen…",
-    l_ai:"Witzige KI-Texte", opt_ai_auto:"automatisch", opt_ai_task:"Home Assistant KI-Aufgabe", opt_ai_anthropic:"Claude-API (eigener Key)", opt_ai_off:"aus (schlichte Beschriftungen)", l_aientity:"KI-Aufgaben-Entität", opt_aientity_default:"Standard aus den HA-Einstellungen", help_ai:"Die KI-Aufgabe nutzt die KI, die du in Home Assistant schon eingerichtet hast (OpenAI, Gemini, Ollama ...), ohne extra Key. Gesendet werden nur die Summen, nie dein Verlauf.",
-    sec_notify:"Push-Benachrichtigung", help_notify:"Einmal im Jahr am gewählten Tag erstellt HA Wrapped das bisherige Jahr und schickt eine Push-Nachricht. Antippen öffnet das Wrapped. Ein Tag im Januar kündigt das gerade beendete Jahr an. {year} und {house} gehen in Titel und Text.", l_notify:"Senden", opt_on:"an", l_nday:"Tag", l_nmonth:"Monat", l_ntime:"Uhrzeit", l_ntargets:"Benachrichtigungsdienste", ph_ntargets:"notify.mobile_app_... (einen oder mehrere wählen)", l_ntitle:"Titel (optional)", l_nmsg:"Text (optional)", btn_ntest:"Test senden", st_nsent:"Test gesendet ✓", st_nfail:"Test fehlgeschlagen", st_nnotarget:"Wähle zuerst mindestens einen Benachrichtigungsdienst.", auto_nextpush:"Nächste Push-Nachricht:",
+    sec_latest:"Dein Wrapped", latest_none:"Noch nichts erstellt. Wähle unten deine Summen und Ereignisse und tippe dann auf Erstellen.",
+    btn_open:"Öffnen", btn_download:"HTML herunterladen", btn_generate:"Erstellen", btn_save:"Speichern", btn_close:"Schließen",
+    sec_wrapped:"Wrapped",
+    l_house:"Name des Zuhauses", d_house:"Steht auf der ersten und letzten Seite.",
+    l_period:"Zeitraum", d_period:"Jahr und Monat leer lassen für den jeweils letzten.",
+    opt_p_year:"Jahr", opt_p_month:"Monat",
+    l_language:"Sprache", d_language:"Für das Wrapped und diese Seite.",
+    l_numfmt:"Zahlenformat",
+    l_theme:"Aussehen", d_theme:"Wer es ansieht, kann trotzdem umschalten.",
+    opt_auto:"Automatisch", opt_dark:"Dunkel", opt_light:"Hell",
+    sec_stats:"Summen", d_stats:"Zähler und Sensoren mit Langzeitstatistik, etwa Strom, Wasser oder Temperatur.",
+    sec_counts:"Ereignisse", d_counts:"Wie oft etwas passiert ist, etwa Waschgänge oder Klingeln an der Tür.",
+    btn_addstat:"Summe hinzufügen", btn_addcount:"Ereignis hinzufügen",
+    f_entity:"Entität", f_entities:"Entitäten (mehrere werden addiert)", f_label:"Name",
+    f_aggregate:"Berechnung", agg_sum:"Summe", agg_mean:"Durchschnitt", agg_max:"Höchstwert",
+    agg_delta:"Zählerstand, Differenz",
+    f_unit:"Einheit", f_tostate:"Zählt, wenn sie wechselt zu", f_scale:"Multiplizieren mit",
+    f_decimals:"Nachkommastellen", f_footnote:"Kleingedrucktes", f_more:"Weitere Optionen",
+    btn_remove:"Entfernen", item_new:"Neuer Eintrag",
+    sec_ai:"KI-Texte", d_ai:"Ein kurzer Satz zu jeder Zahl. Gesendet werden nur die Summen, nie dein Verlauf.",
+    l_ai:"Geschrieben von", opt_ai_auto:"Automatisch", opt_ai_task:"Home Assistant KI",
+    opt_ai_anthropic:"Claude, eigener API-Key", opt_ai_off:"Niemand, nur Namen",
+    l_aientity:"KI-Entität", d_aientity:"Eingerichtet in Home Assistant unter Einstellungen, System, Allgemein.",
+    opt_aientity_default:"Standard",
+    l_apikey:"Anthropic API-Key", d_apikey:"Nur für Claude nötig.", ph_apikey:"sk-ant-",
+    l_tone:"Tonfall", d_tone:"In deinen eigenen Worten.",
+    sec_schedule:"Zeitplan",
+    l_auto:"Automatisch erstellen", d_auto:"Direkt nachdem ein Monat oder Jahr zu Ende ist.",
+    opt_off:"Aus", opt_a_month:"Jeden Monat", opt_a_year:"Jedes Jahr", opt_both:"Jeden Monat und jedes Jahr",
+    l_notify:"Push-Benachrichtigung", d_notify:"Einmal im Jahr mit dem bisherigen Jahr. Antippen öffnet das Wrapped.",
+    l_nwhen:"Tag und Uhrzeit", l_ntargets:"Senden an", d_ntargets:"Ein oder mehrere Benachrichtigungsdienste, meist dein Handy.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Eigener Text", d_ntext:"{year} und {house} werden eingesetzt.",
+    btn_ntest:"Test senden", st_nsent:"Test gesendet", st_nfail:"Test fehlgeschlagen", st_nnotarget:"Wähle zuerst, wohin es gehen soll.",
+    sec_advanced:"Erweitert", l_tz:"Zeitzonen-Versatz", d_tz:"Wann Tage, Monate und Jahre beginnen.",
+    dash_hint:"Für ein Dashboard {url} in einer Webseiten-Karte anzeigen. Dort liegt immer das neueste.",
+    auto_stdin:"Eigener Zeitplan: Eine Automation kann {action} mit addon: {slug} und input: generate aufrufen (oder monthly, yearly, this_month).",
+    auto_next:"Nächster automatischer Lauf:", auto_nextpush:"Nächste Push-Nachricht:", auto_last:"Letzter Lauf:",
+    auto_ok:"fertig", auto_failed:"fehlgeschlagen", auto_retry:"Wird wiederholt. Letzter Fehler:",
+    st_saved:"Gespeichert", st_savefail:"Speichern fehlgeschlagen", st_working:"Läuft", st_generating:"Wird erstellt",
+    st_done:"Fertig", st_failed:"Fehlgeschlagen, siehe Log", st_error:"Fehler",
+    pick_none:"Kein Treffer. Gib die vollständige Entitäts-ID ein.", pick_loading:"Entitäten werden geladen",
   },
   fr: {
     title:"HA Wrapped",
-    subtitle:"L'année (ou le mois) de votre maison en rétrospective, configurée ici et affichée dans Home Assistant.",
-    sec_general:"Général", sec_statistics:"Statistiques", sec_counts:"Comptages",
-    l_house:"Nom de la maison", l_period:"Période", l_year:"Année (facultatif)",
-    l_month:"Mois (mensuel uniquement)", l_language:"Langue",
-    l_numfmt:"Format des nombres", l_theme:"Thème", l_tz:"Décalage horaire",
-    l_tone:"Ton (style des textes IA)",
-    l_apikey:"Clé API Anthropic (uniquement pour l'API Claude)",
-    opt_yearly:"annuel", opt_monthly:"mensuel",
-    opt_auto:"auto", opt_dark:"sombre", opt_light:"clair",
-    ph_auto:"auto", ph_apikey:"sk-ant-...",
-    help_stats:"Statistiques de long terme (énergie, eau, températures). Le sélecteur liste les entités qui ont réellement des statistiques.",
-    help_counts:"Comptages de changements d'état via l'API d'historique (machines à laver, sonnettes). Séparez plusieurs entités par une virgule pour les additionner.",
-    btn_addstat:"+ Ajouter une statistique", btn_addcount:"+ Ajouter un comptage",
-    btn_save:"Enregistrer", btn_generate:"Enregistrer et générer",
-    link_open:"Ouvrir le wrapped", link_download:"Télécharger le HTML", link_back:"← Retour",
-    dash_hint:"Pour les tableaux de bord, intégrez /local/ha-wrapped/latest.html — affiche toujours la dernière version (sans cache navigateur).",
-    auto_next:"Prochaine génération auto :", auto_last:"Dernière exécution :", auto_ok:"ok", auto_failed:"échec",
-    auto_retry:"Nouvel essai prévu, dernière erreur :",
-    auto_stdin:"Votre propre planning ? Une automatisation peut appeler hassio.addon_stdin avec addon: {slug} et input: generate (ou monthly, yearly, this_month).",
-    l_auto:"Génération auto", opt_off:"désactivé", opt_both:"mensuel + annuel",
-    col_entity:"entité", col_entities:"entité(s)", col_label:"libellé",
-    col_aggregate:"agrégat", col_unit:"unité", col_scale:"facteur",
-    col_decimals:"décimales", col_footnote:"note", col_tostate:"état cible",
-    st_saved:"Enregistré ✓", st_savefail:"Échec de l'enregistrement",
-    st_working:"En cours...", st_generating:"Génération...", st_done:"Terminé ✓",
-    st_failed:"Échec", st_error:"Erreur",
-    pick_none:"Aucune entité correspondante. Saisissez l'ID complet.",
-    pick_loading:"Chargement des entités…",
-    l_ai:"Textes IA spirituels", opt_ai_auto:"automatique", opt_ai_task:"Tâche IA de Home Assistant", opt_ai_anthropic:"API Claude (votre clé)", opt_ai_off:"désactivé (libellés simples)", l_aientity:"Entité de tâche IA", opt_aientity_default:"par défaut (réglages HA)", help_ai:"La tâche IA utilise l'IA déjà configurée dans Home Assistant (OpenAI, Gemini, Ollama ...), sans clé supplémentaire. Seuls les totaux sont envoyés, jamais votre historique.",
-    sec_notify:"Notification push", help_notify:"Une fois par an, au jour choisi, HA Wrapped génère l'année en cours et envoie une notification. Un appui ouvre le wrapped. Un jour de janvier annonce l'année qui vient de se terminer. {year} et {house} fonctionnent dans le titre et le message.", l_notify:"Envoyer", opt_on:"activé", l_nday:"Jour", l_nmonth:"Mois", l_ntime:"Heure", l_ntargets:"Services de notification", ph_ntargets:"notify.mobile_app_... (un ou plusieurs)", l_ntitle:"Titre (facultatif)", l_nmsg:"Message (facultatif)", btn_ntest:"Envoyer un test", st_nsent:"Test envoyé ✓", st_nfail:"Échec du test", st_nnotarget:"Choisis d'abord au moins un service de notification.", auto_nextpush:"Prochaine notification :",
+    sec_latest:"Ton wrapped", latest_none:"Rien n'a encore été créé. Choisis tes totaux et événements ci-dessous, puis touche Créer.",
+    btn_open:"Ouvrir", btn_download:"Télécharger le HTML", btn_generate:"Créer", btn_save:"Enregistrer", btn_close:"Fermer",
+    sec_wrapped:"Wrapped",
+    l_house:"Nom de la maison", d_house:"Affiché sur la première et la dernière page.",
+    l_period:"Période", d_period:"Laisse l'année et le mois vides pour la plus récente.",
+    opt_p_year:"Année", opt_p_month:"Mois",
+    l_language:"Langue", d_language:"Pour le wrapped et pour cette page.",
+    l_numfmt:"Format des nombres",
+    l_theme:"Apparence", d_theme:"Les personnes qui le regardent peuvent quand même changer.",
+    opt_auto:"Automatique", opt_dark:"Sombre", opt_light:"Clair",
+    sec_stats:"Totaux", d_stats:"Compteurs et capteurs avec statistiques à long terme, comme l'énergie, l'eau ou la température.",
+    sec_counts:"Événements", d_counts:"Combien de fois quelque chose s'est produit, comme les lessives ou les coups de sonnette.",
+    btn_addstat:"Ajouter un total", btn_addcount:"Ajouter un événement",
+    f_entity:"Entité", f_entities:"Entités (plusieurs s'additionnent)", f_label:"Nom",
+    f_aggregate:"Calcul", agg_sum:"Total", agg_mean:"Moyenne", agg_max:"Valeur maximale",
+    agg_delta:"Compteur, différence",
+    f_unit:"Unité", f_tostate:"Compte quand il passe à", f_scale:"Multiplier par",
+    f_decimals:"Décimales", f_footnote:"Petits caractères", f_more:"Plus d'options",
+    btn_remove:"Supprimer", item_new:"Nouvelle entrée",
+    sec_ai:"Textes IA", d_ai:"Une courte phrase pour chaque nombre. Seuls les totaux sont envoyés, jamais ton historique.",
+    l_ai:"Écrit par", opt_ai_auto:"Automatique", opt_ai_task:"IA de Home Assistant",
+    opt_ai_anthropic:"Claude, ta clé API", opt_ai_off:"Personne, noms simples",
+    l_aientity:"Entité IA", d_aientity:"À configurer dans Home Assistant sous Paramètres, Système, Général.",
+    opt_aientity_default:"Par défaut",
+    l_apikey:"Clé API Anthropic", d_apikey:"Seulement pour Claude.", ph_apikey:"sk-ant-",
+    l_tone:"Ton", d_tone:"Avec tes propres mots.",
+    sec_schedule:"Planification",
+    l_auto:"Créer automatiquement", d_auto:"Juste après la fin d'un mois ou d'une année.",
+    opt_off:"Désactivé", opt_a_month:"Chaque mois", opt_a_year:"Chaque année", opt_both:"Chaque mois et chaque année",
+    l_notify:"Notification push", d_notify:"Une fois par an avec l'année jusqu'ici. Un appui ouvre le wrapped.",
+    l_nwhen:"Jour et heure", l_ntargets:"Envoyer à", d_ntargets:"Un ou plusieurs services de notification, souvent ton téléphone.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Texte personnalisé", d_ntext:"{year} et {house} sont remplis.",
+    btn_ntest:"Envoyer un test", st_nsent:"Test envoyé", st_nfail:"Échec du test", st_nnotarget:"Choisis d'abord où l'envoyer.",
+    sec_advanced:"Avancé", l_tz:"Décalage horaire", d_tz:"Quand commencent les jours, mois et années.",
+    dash_hint:"Pour un tableau de bord, affiche {url} dans une carte page web. Il contient toujours le plus récent.",
+    auto_stdin:"Ton propre planning : une automatisation peut appeler {action} avec addon: {slug} et input: generate (ou monthly, yearly, this_month).",
+    auto_next:"Prochaine création automatique :", auto_nextpush:"Prochaine notification :", auto_last:"Dernière création :",
+    auto_ok:"terminée", auto_failed:"échouée", auto_retry:"Nouvel essai. Dernière erreur :",
+    st_saved:"Enregistré", st_savefail:"Échec de l'enregistrement", st_working:"En cours", st_generating:"Création",
+    st_done:"Terminé", st_failed:"Échec, voir le journal", st_error:"Erreur",
+    pick_none:"Aucun résultat. Saisis l'ID complet de l'entité.", pick_loading:"Chargement des entités",
   },
   es: {
     title:"HA Wrapped",
-    subtitle:"El año (o el mes) de tu casa en resumen, configurado aquí mismo y mostrado dentro de Home Assistant.",
-    sec_general:"General", sec_statistics:"Estadísticas", sec_counts:"Recuentos",
-    l_house:"Nombre de la casa", l_period:"Periodo", l_year:"Año (opcional)",
-    l_month:"Mes (solo mensual)", l_language:"Idioma",
-    l_numfmt:"Formato numérico", l_theme:"Tema", l_tz:"Desfase horario",
-    l_tone:"Tono (estilo de los textos de IA)",
-    l_apikey:"Clave API de Anthropic (solo para la API de Claude)",
-    opt_yearly:"anual", opt_monthly:"mensual",
-    opt_auto:"automático", opt_dark:"oscuro", opt_light:"claro",
-    ph_auto:"automático", ph_apikey:"sk-ant-...",
-    help_stats:"Estadísticas de largo plazo (energía, agua, temperaturas). El selector muestra las entidades que realmente tienen estadísticas.",
-    help_counts:"Recuentos de cambios de estado mediante la API de historial (lavados, timbres). Separa varias entidades con comas para sumarlas como una.",
-    btn_addstat:"+ Añadir estadística", btn_addcount:"+ Añadir recuento",
-    btn_save:"Guardar", btn_generate:"Guardar y generar",
-    link_open:"Abrir el wrapped", link_download:"Descargar HTML", link_back:"← Atrás",
-    dash_hint:"Para paneles, incrusta /local/ha-wrapped/latest.html — siempre muestra la última versión (sin caché del navegador).",
-    auto_next:"Próxima ejecución automática:", auto_last:"Última ejecución:", auto_ok:"ok", auto_failed:"fallida",
-    auto_retry:"Se reintentará, último error:",
-    auto_stdin:"¿Horario propio? Una automatización puede llamar a hassio.addon_stdin con addon: {slug} e input: generate (o monthly, yearly, this_month).",
-    l_auto:"Generación automática", opt_off:"desactivado", opt_both:"mensual + anual",
-    col_entity:"entidad", col_entities:"entidad(es)", col_label:"etiqueta",
-    col_aggregate:"agregado", col_unit:"unidad", col_scale:"factor",
-    col_decimals:"decimales", col_footnote:"nota", col_tostate:"estado destino",
-    st_saved:"Guardado ✓", st_savefail:"Error al guardar",
-    st_working:"Trabajando...", st_generating:"Generando...", st_done:"Listo ✓",
-    st_failed:"Falló", st_error:"Error",
-    pick_none:"Sin coincidencias. Escribe el ID completo.",
-    pick_loading:"Cargando entidades…",
-    l_ai:"Textos de IA ingeniosos", opt_ai_auto:"automático", opt_ai_task:"Tarea de IA de Home Assistant", opt_ai_anthropic:"API de Claude (clave propia)", opt_ai_off:"desactivado (etiquetas simples)", l_aientity:"Entidad de tarea de IA", opt_aientity_default:"predeterminada (ajustes de HA)", help_ai:"La tarea de IA usa la IA que ya configuraste en Home Assistant (OpenAI, Gemini, Ollama ...), sin clave extra. Solo se envían los totales, nunca tu historial.",
-    sec_notify:"Notificación push", help_notify:"Una vez al año, el día que elijas, HA Wrapped genera el año hasta la fecha y envía una notificación. Al tocarla se abre el wrapped. Un día de enero anuncia el año que acaba de terminar. {year} y {house} funcionan en el título y el mensaje.", l_notify:"Enviar", opt_on:"activado", l_nday:"Día", l_nmonth:"Mes", l_ntime:"Hora", l_ntargets:"Servicios de notificación", ph_ntargets:"notify.mobile_app_... (elige uno o varios)", l_ntitle:"Título (opcional)", l_nmsg:"Mensaje (opcional)", btn_ntest:"Enviar prueba", st_nsent:"Prueba enviada ✓", st_nfail:"La prueba falló", st_nnotarget:"Elige primero al menos un servicio de notificación.", auto_nextpush:"Próxima notificación:",
+    sec_latest:"Tu wrapped", latest_none:"Aún no se ha creado nada. Elige abajo tus totales y eventos y toca Crear.",
+    btn_open:"Abrir", btn_download:"Descargar HTML", btn_generate:"Crear", btn_save:"Guardar", btn_close:"Cerrar",
+    sec_wrapped:"Wrapped",
+    l_house:"Nombre de la casa", d_house:"Aparece en la primera y la última página.",
+    l_period:"Periodo", d_period:"Deja año y mes vacíos para el más reciente.",
+    opt_p_year:"Año", opt_p_month:"Mes",
+    l_language:"Idioma", d_language:"Para el wrapped y para esta página.",
+    l_numfmt:"Formato de números",
+    l_theme:"Apariencia", d_theme:"Quien lo vea puede cambiarla igualmente.",
+    opt_auto:"Automática", opt_dark:"Oscura", opt_light:"Clara",
+    sec_stats:"Totales", d_stats:"Contadores y sensores con estadísticas a largo plazo, como energía, agua o temperatura.",
+    sec_counts:"Eventos", d_counts:"Cuántas veces pasó algo, como lavadoras o timbrazos.",
+    btn_addstat:"Añadir total", btn_addcount:"Añadir evento",
+    f_entity:"Entidad", f_entities:"Entidades (varias se suman)", f_label:"Nombre",
+    f_aggregate:"Cálculo", agg_sum:"Total", agg_mean:"Media", agg_max:"Valor máximo",
+    agg_delta:"Contador, diferencia",
+    f_unit:"Unidad", f_tostate:"Cuenta cuando cambia a", f_scale:"Multiplicar por",
+    f_decimals:"Decimales", f_footnote:"Letra pequeña", f_more:"Más opciones",
+    btn_remove:"Quitar", item_new:"Nueva entrada",
+    sec_ai:"Textos de IA", d_ai:"Una frase corta para cada número. Solo se envían los totales, nunca tu historial.",
+    l_ai:"Escrito por", opt_ai_auto:"Automático", opt_ai_task:"IA de Home Assistant",
+    opt_ai_anthropic:"Claude, clave API propia", opt_ai_off:"Nadie, solo nombres",
+    l_aientity:"Entidad de IA", d_aientity:"Se configura en Home Assistant en Ajustes, Sistema, General.",
+    opt_aientity_default:"Predeterminada",
+    l_apikey:"Clave API de Anthropic", d_apikey:"Solo hace falta para Claude.", ph_apikey:"sk-ant-",
+    l_tone:"Tono", d_tone:"Con tus propias palabras.",
+    sec_schedule:"Programación",
+    l_auto:"Crear automáticamente", d_auto:"Justo al terminar un mes o un año.",
+    opt_off:"Desactivado", opt_a_month:"Cada mes", opt_a_year:"Cada año", opt_both:"Cada mes y cada año",
+    l_notify:"Notificación push", d_notify:"Una vez al año con el año hasta la fecha. Al tocarla se abre el wrapped.",
+    l_nwhen:"Día y hora", l_ntargets:"Enviar a", d_ntargets:"Uno o varios servicios de notificación, normalmente tu móvil.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Texto propio", d_ntext:"{year} y {house} se rellenan solos.",
+    btn_ntest:"Enviar prueba", st_nsent:"Prueba enviada", st_nfail:"La prueba falló", st_nnotarget:"Elige primero a dónde enviarla.",
+    sec_advanced:"Avanzado", l_tz:"Desfase horario", d_tz:"Cuándo empiezan los días, meses y años.",
+    dash_hint:"Para un panel, muestra {url} en una tarjeta de página web. Siempre tiene el más reciente.",
+    auto_stdin:"Tu propio horario: una automatización puede llamar a {action} con addon: {slug} e input: generate (o monthly, yearly, this_month).",
+    auto_next:"Próxima creación automática:", auto_nextpush:"Próxima notificación:", auto_last:"Última creación:",
+    auto_ok:"hecha", auto_failed:"fallida", auto_retry:"Se reintentará. Último error:",
+    st_saved:"Guardado", st_savefail:"No se pudo guardar", st_working:"En curso", st_generating:"Creando",
+    st_done:"Hecho", st_failed:"Falló, mira el registro", st_error:"Error",
+    pick_none:"Sin resultados. Escribe el ID completo de la entidad.", pick_loading:"Cargando entidades",
   },
   it: {
     title:"HA Wrapped",
-    subtitle:"L'anno (o il mese) della tua casa in sintesi, configurato qui e mostrato dentro Home Assistant.",
-    sec_general:"Generale", sec_statistics:"Statistiche", sec_counts:"Conteggi",
-    l_house:"Nome della casa", l_period:"Periodo", l_year:"Anno (opzionale)",
-    l_month:"Mese (solo mensile)", l_language:"Lingua",
-    l_numfmt:"Formato numeri", l_theme:"Tema", l_tz:"Fuso orario",
-    l_tone:"Tono (stile dei testi IA)",
-    l_apikey:"Chiave API Anthropic (solo per l'API Claude)",
-    opt_yearly:"annuale", opt_monthly:"mensile",
-    opt_auto:"auto", opt_dark:"scuro", opt_light:"chiaro",
-    ph_auto:"auto", ph_apikey:"sk-ant-...",
-    help_stats:"Statistiche a lungo termine (energia, acqua, temperature). Il selettore elenca le entità che hanno davvero statistiche.",
-    help_counts:"Conteggi dei cambi di stato tramite l'API della cronologia (lavaggi, campanelli). Separa più entità con la virgola per sommarle come una.",
-    btn_addstat:"+ Aggiungi statistica", btn_addcount:"+ Aggiungi conteggio",
-    btn_save:"Salva", btn_generate:"Salva e genera",
-    link_open:"Apri il wrapped", link_download:"Scarica HTML", link_back:"← Indietro",
-    dash_hint:"Per le dashboard, incorpora /local/ha-wrapped/latest.html — mostra sempre l'ultima versione (nessuna cache del browser).",
-    auto_next:"Prossima esecuzione automatica:", auto_last:"Ultima esecuzione:", auto_ok:"ok", auto_failed:"non riuscita",
-    auto_retry:"Nuovo tentativo in arrivo, ultimo errore:",
-    auto_stdin:"Pianificazione tua? Un'automazione può chiamare hassio.addon_stdin con addon: {slug} e input: generate (oppure monthly, yearly, this_month).",
-    l_auto:"Generazione automatica", opt_off:"disattivato", opt_both:"mensile + annuale",
-    col_entity:"entità", col_entities:"entità", col_label:"etichetta",
-    col_aggregate:"aggregato", col_unit:"unità", col_scale:"fattore",
-    col_decimals:"decimali", col_footnote:"nota", col_tostate:"stato finale",
-    st_saved:"Salvato ✓", st_savefail:"Salvataggio non riuscito",
-    st_working:"In corso...", st_generating:"Generazione...", st_done:"Fatto ✓",
-    st_failed:"Non riuscito", st_error:"Errore",
-    pick_none:"Nessuna corrispondenza. Digita l'ID completo.",
-    pick_loading:"Caricamento entità…",
-    l_ai:"Testi IA arguti", opt_ai_auto:"automatico", opt_ai_task:"Attività IA di Home Assistant", opt_ai_anthropic:"API Claude (chiave propria)", opt_ai_off:"disattivato (etichette semplici)", l_aientity:"Entità attività IA", opt_aientity_default:"predefinita (impostazioni HA)", help_ai:"L'attività IA usa l'IA già configurata in Home Assistant (OpenAI, Gemini, Ollama ...), senza chiavi extra. Vengono inviati solo i totali, mai la cronologia.",
-    sec_notify:"Notifica push", help_notify:"Una volta all'anno, nel giorno scelto, HA Wrapped genera l'anno finora e invia una notifica. Toccandola si apre il wrapped. Un giorno di gennaio annuncia l'anno appena finito. {year} e {house} funzionano in titolo e messaggio.", l_notify:"Invia", opt_on:"attivo", l_nday:"Giorno", l_nmonth:"Mese", l_ntime:"Ora", l_ntargets:"Servizi di notifica", ph_ntargets:"notify.mobile_app_... (uno o più)", l_ntitle:"Titolo (facoltativo)", l_nmsg:"Messaggio (facoltativo)", btn_ntest:"Invia prova", st_nsent:"Prova inviata ✓", st_nfail:"Prova non riuscita", st_nnotarget:"Scegli prima almeno un servizio di notifica.", auto_nextpush:"Prossima notifica:",
+    sec_latest:"Il tuo wrapped", latest_none:"Non è stato ancora creato nulla. Scegli qui sotto totali ed eventi, poi tocca Crea.",
+    btn_open:"Apri", btn_download:"Scarica HTML", btn_generate:"Crea", btn_save:"Salva", btn_close:"Chiudi",
+    sec_wrapped:"Wrapped",
+    l_house:"Nome della casa", d_house:"Compare sulla prima e sull'ultima pagina.",
+    l_period:"Periodo", d_period:"Lascia vuoti anno e mese per il più recente.",
+    opt_p_year:"Anno", opt_p_month:"Mese",
+    l_language:"Lingua", d_language:"Per il wrapped e per questa pagina.",
+    l_numfmt:"Formato dei numeri",
+    l_theme:"Aspetto", d_theme:"Chi lo guarda può comunque cambiarlo.",
+    opt_auto:"Automatico", opt_dark:"Scuro", opt_light:"Chiaro",
+    sec_stats:"Totali", d_stats:"Contatori e sensori con statistiche a lungo termine, come energia, acqua o temperatura.",
+    sec_counts:"Eventi", d_counts:"Quante volte è successo qualcosa, come lavatrici o suoni del campanello.",
+    btn_addstat:"Aggiungi totale", btn_addcount:"Aggiungi evento",
+    f_entity:"Entità", f_entities:"Entità (più entità si sommano)", f_label:"Nome",
+    f_aggregate:"Calcolo", agg_sum:"Totale", agg_mean:"Media", agg_max:"Valore massimo",
+    agg_delta:"Contatore, differenza",
+    f_unit:"Unità", f_tostate:"Conta quando passa a", f_scale:"Moltiplica per",
+    f_decimals:"Decimali", f_footnote:"Nota in piccolo", f_more:"Altre opzioni",
+    btn_remove:"Rimuovi", item_new:"Nuova voce",
+    sec_ai:"Testi IA", d_ai:"Una frase breve per ogni numero. Vengono inviati solo i totali, mai la cronologia.",
+    l_ai:"Scritto da", opt_ai_auto:"Automatico", opt_ai_task:"IA di Home Assistant",
+    opt_ai_anthropic:"Claude, chiave API tua", opt_ai_off:"Nessuno, solo nomi",
+    l_aientity:"Entità IA", d_aientity:"Si configura in Home Assistant in Impostazioni, Sistema, Generale.",
+    opt_aientity_default:"Predefinita",
+    l_apikey:"Chiave API Anthropic", d_apikey:"Serve solo per Claude.", ph_apikey:"sk-ant-",
+    l_tone:"Tono", d_tone:"Con parole tue.",
+    sec_schedule:"Pianificazione",
+    l_auto:"Crea automaticamente", d_auto:"Appena finisce un mese o un anno.",
+    opt_off:"Disattivato", opt_a_month:"Ogni mese", opt_a_year:"Ogni anno", opt_both:"Ogni mese e ogni anno",
+    l_notify:"Notifica push", d_notify:"Una volta all'anno con l'anno finora. Toccandola si apre il wrapped.",
+    l_nwhen:"Giorno e ora", l_ntargets:"Invia a", d_ntargets:"Uno o più servizi di notifica, di solito il telefono.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Testo personalizzato", d_ntext:"{year} e {house} vengono compilati.",
+    btn_ntest:"Invia prova", st_nsent:"Prova inviata", st_nfail:"Prova non riuscita", st_nnotarget:"Scegli prima dove inviarla.",
+    sec_advanced:"Avanzate", l_tz:"Fuso orario", d_tz:"Quando iniziano giorni, mesi e anni.",
+    dash_hint:"Per una dashboard, mostra {url} in una scheda pagina web. Contiene sempre il più recente.",
+    auto_stdin:"Pianificazione tua: un'automazione può chiamare {action} con addon: {slug} e input: generate (oppure monthly, yearly, this_month).",
+    auto_next:"Prossima creazione automatica:", auto_nextpush:"Prossima notifica:", auto_last:"Ultima creazione:",
+    auto_ok:"fatta", auto_failed:"non riuscita", auto_retry:"Nuovo tentativo. Ultimo errore:",
+    st_saved:"Salvato", st_savefail:"Salvataggio non riuscito", st_working:"In corso", st_generating:"Creazione",
+    st_done:"Fatto", st_failed:"Non riuscito, vedi il log", st_error:"Errore",
+    pick_none:"Nessun risultato. Scrivi l'ID completo dell'entità.", pick_loading:"Caricamento entità",
   },
   nl: {
     title:"HA Wrapped",
-    subtitle:"Het jaar (of de maand) van je huis in het kort, hier ingesteld en getoond in Home Assistant.",
-    sec_general:"Algemeen", sec_statistics:"Statistieken", sec_counts:"Tellingen",
-    l_house:"Naam van het huis", l_period:"Periode", l_year:"Jaar (optioneel)",
-    l_month:"Maand (alleen maandelijks)", l_language:"Taal",
-    l_numfmt:"Getalnotatie", l_theme:"Thema", l_tz:"Tijdzone-offset",
-    l_tone:"Toon (stijl van AI-teksten)",
-    l_apikey:"Anthropic API-sleutel (alleen voor de Claude-API)",
-    opt_yearly:"jaarlijks", opt_monthly:"maandelijks",
-    opt_auto:"auto", opt_dark:"donker", opt_light:"licht",
-    ph_auto:"auto", ph_apikey:"sk-ant-...",
-    help_stats:"Langetermijnstatistieken (energie, water, temperaturen). De keuzelijst toont entiteiten die echt statistieken hebben.",
-    help_counts:"Tellingen van statuswijzigingen via de geschiedenis-API (wasbeurten, deurbellen). Scheid meerdere entiteiten met komma's om ze als één op te tellen.",
-    btn_addstat:"+ Statistiek toevoegen", btn_addcount:"+ Telling toevoegen",
-    btn_save:"Opslaan", btn_generate:"Opslaan en genereren",
-    link_open:"Wrapped openen", link_download:"HTML downloaden", link_back:"← Terug",
-    dash_hint:"Voor dashboards: gebruik /local/ha-wrapped/latest.html — toont altijd de nieuwste versie (geen browsercache).",
-    auto_next:"Volgende automatische run:", auto_last:"Laatste run:", auto_ok:"ok", auto_failed:"mislukt",
-    auto_retry:"Wordt opnieuw geprobeerd, laatste fout:",
-    auto_stdin:"Eigen schema? Een automatisering kan hassio.addon_stdin aanroepen met addon: {slug} en input: generate (of monthly, yearly, this_month).",
-    l_auto:"Automatisch genereren", opt_off:"uit", opt_both:"maandelijks + jaarlijks",
-    col_entity:"entiteit", col_entities:"entiteit(en)", col_label:"label",
-    col_aggregate:"aggregaat", col_unit:"eenheid", col_scale:"factor",
-    col_decimals:"decimalen", col_footnote:"voetnoot", col_tostate:"doelstatus",
-    st_saved:"Opgeslagen ✓", st_savefail:"Opslaan mislukt",
-    st_working:"Bezig...", st_generating:"Genereren...", st_done:"Klaar ✓",
-    st_failed:"Mislukt", st_error:"Fout",
-    pick_none:"Geen overeenkomende entiteit. Typ de volledige ID.",
-    pick_loading:"Entiteiten laden…",
-    l_ai:"Geestige AI-teksten", opt_ai_auto:"automatisch", opt_ai_task:"Home Assistant AI-taak", opt_ai_anthropic:"Claude-API (eigen sleutel)", opt_ai_off:"uit (gewone labels)", l_aientity:"AI-taak-entiteit", opt_aientity_default:"standaard uit HA-instellingen", help_ai:"De AI-taak gebruikt de AI die je al in Home Assistant hebt ingesteld (OpenAI, Gemini, Ollama ...), zonder extra sleutel. Alleen de totalen worden verstuurd, nooit je geschiedenis.",
-    sec_notify:"Pushmelding", help_notify:"Eén keer per jaar, op de dag die je kiest, maakt HA Wrapped het jaar tot nu toe en stuurt een pushmelding. Tikken opent de wrapped. Een dag in januari kondigt het net afgelopen jaar aan. {year} en {house} werken in titel en bericht.", l_notify:"Versturen", opt_on:"aan", l_nday:"Dag", l_nmonth:"Maand", l_ntime:"Tijd", l_ntargets:"Meldingsdiensten", ph_ntargets:"notify.mobile_app_... (kies er één of meer)", l_ntitle:"Titel (optioneel)", l_nmsg:"Bericht (optioneel)", btn_ntest:"Test versturen", st_nsent:"Test verstuurd ✓", st_nfail:"Test mislukt", st_nnotarget:"Kies eerst minstens één meldingsdienst.", auto_nextpush:"Volgende pushmelding:",
+    sec_latest:"Jouw wrapped", latest_none:"Nog niets gemaakt. Kies hieronder je totalen en gebeurtenissen en tik dan op Maken.",
+    btn_open:"Openen", btn_download:"HTML downloaden", btn_generate:"Maken", btn_save:"Opslaan", btn_close:"Sluiten",
+    sec_wrapped:"Wrapped",
+    l_house:"Naam van je huis", d_house:"Staat op de eerste en laatste pagina.",
+    l_period:"Periode", d_period:"Laat jaar en maand leeg voor de meest recente.",
+    opt_p_year:"Jaar", opt_p_month:"Maand",
+    l_language:"Taal", d_language:"Voor de wrapped en voor deze pagina.",
+    l_numfmt:"Getalnotatie",
+    l_theme:"Weergave", d_theme:"Wie het bekijkt, kan toch wisselen.",
+    opt_auto:"Automatisch", opt_dark:"Donker", opt_light:"Licht",
+    sec_stats:"Totalen", d_stats:"Meters en sensoren met langetermijnstatistieken, zoals energie, water of temperatuur.",
+    sec_counts:"Gebeurtenissen", d_counts:"Hoe vaak iets gebeurde, zoals wasbeurten of keren dat de bel ging.",
+    btn_addstat:"Totaal toevoegen", btn_addcount:"Gebeurtenis toevoegen",
+    f_entity:"Entiteit", f_entities:"Entiteiten (meerdere tellen op)", f_label:"Naam",
+    f_aggregate:"Berekening", agg_sum:"Totaal", agg_mean:"Gemiddelde", agg_max:"Hoogste waarde",
+    agg_delta:"Meterstand, verschil",
+    f_unit:"Eenheid", f_tostate:"Telt als hij wordt", f_scale:"Vermenigvuldigen met",
+    f_decimals:"Decimalen", f_footnote:"Kleine lettertjes", f_more:"Meer opties",
+    btn_remove:"Verwijderen", item_new:"Nieuw item",
+    sec_ai:"AI-teksten", d_ai:"Een korte zin bij elk getal. Alleen de totalen worden verstuurd, nooit je geschiedenis.",
+    l_ai:"Geschreven door", opt_ai_auto:"Automatisch", opt_ai_task:"Home Assistant AI",
+    opt_ai_anthropic:"Claude, eigen API-sleutel", opt_ai_off:"Niemand, alleen namen",
+    l_aientity:"AI-entiteit", d_aientity:"In te stellen in Home Assistant onder Instellingen, Systeem, Algemeen.",
+    opt_aientity_default:"Standaard",
+    l_apikey:"Anthropic API-sleutel", d_apikey:"Alleen nodig voor Claude.", ph_apikey:"sk-ant-",
+    l_tone:"Toon", d_tone:"In je eigen woorden.",
+    sec_schedule:"Planning",
+    l_auto:"Automatisch maken", d_auto:"Meteen na het einde van een maand of jaar.",
+    opt_off:"Uit", opt_a_month:"Elke maand", opt_a_year:"Elk jaar", opt_both:"Elke maand en elk jaar",
+    l_notify:"Pushmelding", d_notify:"Eén keer per jaar met het jaar tot nu toe. Tikken opent de wrapped.",
+    l_nwhen:"Dag en tijd", l_ntargets:"Versturen naar", d_ntargets:"Eén of meer meldingsdiensten, meestal je telefoon.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Eigen tekst", d_ntext:"{year} en {house} worden ingevuld.",
+    btn_ntest:"Test versturen", st_nsent:"Test verstuurd", st_nfail:"Test mislukt", st_nnotarget:"Kies eerst waarheen.",
+    sec_advanced:"Geavanceerd", l_tz:"Tijdzoneverschil", d_tz:"Wanneer dagen, maanden en jaren beginnen.",
+    dash_hint:"Voor een dashboard: toon {url} in een webpaginakaart. Daar staat altijd de nieuwste.",
+    auto_stdin:"Eigen schema: een automatisering kan {action} aanroepen met addon: {slug} en input: generate (of monthly, yearly, this_month).",
+    auto_next:"Volgende automatische run:", auto_nextpush:"Volgende pushmelding:", auto_last:"Laatste run:",
+    auto_ok:"klaar", auto_failed:"mislukt", auto_retry:"Wordt opnieuw geprobeerd. Laatste fout:",
+    st_saved:"Opgeslagen", st_savefail:"Opslaan mislukt", st_working:"Bezig", st_generating:"Wordt gemaakt",
+    st_done:"Klaar", st_failed:"Mislukt, zie het log", st_error:"Fout",
+    pick_none:"Geen resultaat. Typ de volledige entiteit-ID.", pick_loading:"Entiteiten laden",
   },
   pt: {
     title:"HA Wrapped",
-    subtitle:"O ano (ou o mês) da sua casa em resumo, configurado aqui e apresentado dentro do Home Assistant.",
-    sec_general:"Geral", sec_statistics:"Estatísticas", sec_counts:"Contagens",
-    l_house:"Nome da casa", l_period:"Período", l_year:"Ano (opcional)",
-    l_month:"Mês (apenas mensal)", l_language:"Idioma",
-    l_numfmt:"Formato dos números", l_theme:"Tema", l_tz:"Diferença de fuso horário",
-    l_tone:"Tom (estilo dos textos de IA)",
-    l_apikey:"Chave de API da Anthropic (só para a API do Claude)",
-    opt_yearly:"anual", opt_monthly:"mensal",
-    opt_auto:"auto", opt_dark:"escuro", opt_light:"claro",
-    ph_auto:"auto", ph_apikey:"sk-ant-...",
-    help_stats:"Estatísticas de longo prazo (energia, água, temperaturas). O seletor lista as entidades que realmente têm estatísticas.",
-    help_counts:"Contagens de mudanças de estado via API de histórico (lavagens, campainhas). Separe várias entidades por vírgula para somá-las como uma.",
-    btn_addstat:"+ Adicionar estatística", btn_addcount:"+ Adicionar contagem",
-    btn_save:"Guardar", btn_generate:"Guardar e gerar",
-    link_open:"Abrir o wrapped", link_download:"Transferir HTML", link_back:"← Voltar",
-    dash_hint:"Para painéis, incorpore /local/ha-wrapped/latest.html — mostra sempre a versão mais recente (sem cache do navegador).",
-    auto_next:"Próxima execução automática:", auto_last:"Última execução:", auto_ok:"ok", auto_failed:"falhou",
-    auto_retry:"Nova tentativa agendada, último erro:",
-    auto_stdin:"Horário próprio? Uma automação pode chamar hassio.addon_stdin com addon: {slug} e input: generate (ou monthly, yearly, this_month).",
-    l_auto:"Geração automática", opt_off:"desligado", opt_both:"mensal + anual",
-    col_entity:"entidade", col_entities:"entidade(s)", col_label:"rótulo",
-    col_aggregate:"agregado", col_unit:"unidade", col_scale:"fator",
-    col_decimals:"casas decimais", col_footnote:"nota de rodapé", col_tostate:"estado alvo",
-    st_saved:"Guardado ✓", st_savefail:"Falha ao guardar",
-    st_working:"A trabalhar...", st_generating:"A gerar...", st_done:"Concluído ✓",
-    st_failed:"Falhou", st_error:"Erro",
-    pick_none:"Nenhuma entidade correspondente. Escreva o ID completo.",
-    pick_loading:"A carregar entidades…",
-    l_ai:"Textos de IA espirituosos", opt_ai_auto:"automático", opt_ai_task:"Tarefa de IA do Home Assistant", opt_ai_anthropic:"API do Claude (chave própria)", opt_ai_off:"desligado (rótulos simples)", l_aientity:"Entidade de tarefa de IA", opt_aientity_default:"padrão (configurações do HA)", help_ai:"A tarefa de IA usa a IA que você já configurou no Home Assistant (OpenAI, Gemini, Ollama ...), sem chave extra. Só os totais são enviados, nunca o seu histórico.",
-    sec_notify:"Notificação push", help_notify:"Uma vez por ano, no dia escolhido, o HA Wrapped gera o ano até agora e envia uma notificação. Tocar nela abre o wrapped. Um dia em janeiro anuncia o ano que acabou de terminar. {year} e {house} funcionam no título e na mensagem.", l_notify:"Enviar", opt_on:"ligado", l_nday:"Dia", l_nmonth:"Mês", l_ntime:"Hora", l_ntargets:"Serviços de notificação", ph_ntargets:"notify.mobile_app_... (escolha um ou mais)", l_ntitle:"Título (opcional)", l_nmsg:"Mensagem (opcional)", btn_ntest:"Enviar teste", st_nsent:"Teste enviado ✓", st_nfail:"O teste falhou", st_nnotarget:"Escolha primeiro pelo menos um serviço de notificação.", auto_nextpush:"Próxima notificação:",
+    sec_latest:"Seu wrapped", latest_none:"Nada criado ainda. Escolha abaixo seus totais e eventos e toque em Criar.",
+    btn_open:"Abrir", btn_download:"Baixar HTML", btn_generate:"Criar", btn_save:"Salvar", btn_close:"Fechar",
+    sec_wrapped:"Wrapped",
+    l_house:"Nome da casa", d_house:"Aparece na primeira e na última página.",
+    l_period:"Período", d_period:"Deixe ano e mês vazios para o mais recente.",
+    opt_p_year:"Ano", opt_p_month:"Mês",
+    l_language:"Idioma", d_language:"Para o wrapped e para esta página.",
+    l_numfmt:"Formato de números",
+    l_theme:"Aparência", d_theme:"Quem vê ainda pode trocar.",
+    opt_auto:"Automática", opt_dark:"Escura", opt_light:"Clara",
+    sec_stats:"Totais", d_stats:"Medidores e sensores com estatísticas de longo prazo, como energia, água ou temperatura.",
+    sec_counts:"Eventos", d_counts:"Quantas vezes algo aconteceu, como lavagens ou toques da campainha.",
+    btn_addstat:"Adicionar total", btn_addcount:"Adicionar evento",
+    f_entity:"Entidade", f_entities:"Entidades (várias se somam)", f_label:"Nome",
+    f_aggregate:"Cálculo", agg_sum:"Total", agg_mean:"Média", agg_max:"Valor máximo",
+    agg_delta:"Contador, diferença",
+    f_unit:"Unidade", f_tostate:"Conta quando muda para", f_scale:"Multiplicar por",
+    f_decimals:"Casas decimais", f_footnote:"Letras miúdas", f_more:"Mais opções",
+    btn_remove:"Remover", item_new:"Nova entrada",
+    sec_ai:"Textos de IA", d_ai:"Uma frase curta para cada número. Só os totais são enviados, nunca o seu histórico.",
+    l_ai:"Escrito por", opt_ai_auto:"Automático", opt_ai_task:"IA do Home Assistant",
+    opt_ai_anthropic:"Claude, chave de API própria", opt_ai_off:"Ninguém, só nomes",
+    l_aientity:"Entidade de IA", d_aientity:"Configurada no Home Assistant em Configurações, Sistema, Geral.",
+    opt_aientity_default:"Padrão",
+    l_apikey:"Chave de API da Anthropic", d_apikey:"Só é necessária para o Claude.", ph_apikey:"sk-ant-",
+    l_tone:"Tom", d_tone:"Com suas próprias palavras.",
+    sec_schedule:"Agendamento",
+    l_auto:"Criar automaticamente", d_auto:"Logo depois que um mês ou ano termina.",
+    opt_off:"Desligado", opt_a_month:"Todo mês", opt_a_year:"Todo ano", opt_both:"Todo mês e todo ano",
+    l_notify:"Notificação push", d_notify:"Uma vez por ano com o ano até agora. Tocar nela abre o wrapped.",
+    l_nwhen:"Dia e hora", l_ntargets:"Enviar para", d_ntargets:"Um ou mais serviços de notificação, geralmente o seu celular.",
+    ph_ntargets:"notify.mobile_app_", l_ntext:"Texto próprio", d_ntext:"{year} e {house} são preenchidos.",
+    btn_ntest:"Enviar teste", st_nsent:"Teste enviado", st_nfail:"O teste falhou", st_nnotarget:"Escolha primeiro para onde enviar.",
+    sec_advanced:"Avançado", l_tz:"Diferença de fuso horário", d_tz:"Quando começam os dias, meses e anos.",
+    dash_hint:"Para um painel, mostre {url} em um cartão de página web. Ele sempre tem o mais recente.",
+    auto_stdin:"Seu próprio horário: uma automação pode chamar {action} com addon: {slug} e input: generate (ou monthly, yearly, this_month).",
+    auto_next:"Próxima criação automática:", auto_nextpush:"Próxima notificação:", auto_last:"Última criação:",
+    auto_ok:"concluída", auto_failed:"falhou", auto_retry:"Nova tentativa. Último erro:",
+    st_saved:"Salvo", st_savefail:"Não foi possível salvar", st_working:"Em andamento", st_generating:"Criando",
+    st_done:"Concluído", st_failed:"Falhou, veja o log", st_error:"Erro",
+    pick_none:"Nada encontrado. Digite o ID completo da entidade.", pick_loading:"Carregando entidades",
   },
 };
+
 let LANG = "en";
 const t = key => (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;
 
-// Walk every tagged node and (re)apply the current language. Works on the
-// static markup and on dynamically added stat/count rows alike.
+// (Re)apply the current language to every tagged node, static or added later.
 function applyLang(lang){
   LANG = (I18N[lang] ? lang : "en");
   document.documentElement.lang = LANG;
@@ -1591,11 +1759,13 @@ function applyLang(lang){
   document.querySelectorAll("[data-i18n-ph]").forEach(n => {
     n.setAttribute("placeholder", t(n.getAttribute("data-i18n-ph")));
   });
-  if (typeof fillNotifyTexts === "function") fillNotifyTexts();
+  document.querySelectorAll(".item").forEach(updateHead);
+  fillNotifyTexts();
+  renderNotes();
 }
 
-// Mirror the chosen theme onto the config UI itself: "dark"/"light" pin it,
-// "auto" hands it back to the system preference (no data-theme attribute).
+// The Look setting also drives this page: dark/light pin it, auto follows
+// the system.
 function applyTheme(theme){
   if(theme === "dark" || theme === "light")
     document.documentElement.setAttribute("data-theme", theme);
@@ -1608,23 +1778,28 @@ function el(tag, attrs={}, ...kids){
   for(const k in attrs){ if(k==="value") e.value=attrs[k]; else e.setAttribute(k,attrs[k]); }
   kids.forEach(c=>e.append(c)); return e;
 }
+function chev(){
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("class", "chev");
+  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  u.setAttribute("href", "#chev"); s.append(u); return s;
+}
 
-// Entity lists loaded once from the API and shared by all combobox instances.
+// Entity lists, loaded once and shared by every picker.
 let STAT_LIST = [];
 let ENT_LIST = [];
 let NOTIFY_LIST = [];
 
-// Custom combobox that works in all WebViews (replaces native datalist which
-// is unreliable in the HA companion app on mobile).
+// Entity picker that works in every WebView (the native datalist does not in
+// the HA companion app). "notify" collects several, comma separated.
 function comboField(key, i18nKey, val, src) {
   const d = el("div");
-  d.append(el("label", {"data-i18n": i18nKey}, t(i18nKey)));
+  if (i18nKey) d.append(el("label", {class: "lbl", "data-i18n": i18nKey}, t(i18nKey)));
   const cw = el("div", {class: "combo"});
-  const inp = el("input", {class: "f", "data-k": key, value: val||"", autocomplete: "off"});
+  const inp = el("input", {class: "f", "data-k": key, value: val||"", autocomplete: "off",
+                           autocapitalize: "off", spellcheck: "false"});
   const dl = el("div", {class: "combo-list"});
   let hiIdx = -1;
-
-  // "notify" picks several targets into one comma-separated field
   const multi = src === "notify";
   function choose(id) {
     if (multi) {
@@ -1632,9 +1807,9 @@ function comboField(key, i18nKey, val, src) {
       parts.pop();  // the half-typed query
       inp.value = [...parts.filter(Boolean), id].join(", ") + ", ";
     } else inp.value = id;
+    inp.dispatchEvent(new Event("input", {bubbles: true}));
     cw.classList.remove("open");
   }
-
   function populate(q) {
     const all = src === "stats" ? STAT_LIST : src === "notify" ? NOTIFY_LIST : ENT_LIST;
     const ql = ((multi ? (q||"").split(",").pop() : q)||"").trim().toLowerCase();
@@ -1651,9 +1826,8 @@ function comboField(key, i18nKey, val, src) {
         sub.textContent = e.name;
         it.append(sub);
       }
-      // mousedown (not click) so it fires before the input blurs; preventDefault
-      // keeps focus in the field. WebViews synthesize this from a tap, so it
-      // works in the HA companion app where the native datalist did not.
+      // mousedown, not click: fires before the blur, and WebViews synthesize
+      // it from a tap
       it.addEventListener("mousedown", ev => { ev.preventDefault(); choose(e.entity_id); });
       dl.append(it);
     });
@@ -1662,12 +1836,10 @@ function comboField(key, i18nKey, val, src) {
       empty.textContent = all.length ? t("pick_none") : t("pick_loading");
       dl.append(empty);
     }
-    cw.classList.add("open");  // always open on interaction, even when empty,
-                                // so the picker never looks dead
+    cw.classList.add("open");
   }
-
   inp.addEventListener("focus",  () => populate(inp.value));
-  inp.addEventListener("input",  () => populate(inp.value));
+  inp.addEventListener("input",  ev => { if (ev.isTrusted) populate(inp.value); });
   inp.addEventListener("blur",   () => setTimeout(() => cw.classList.remove("open"), 250));
   inp.addEventListener("keydown", ev => {
     const items = [...dl.querySelectorAll(".combo-item")];
@@ -1679,60 +1851,89 @@ function comboField(key, i18nKey, val, src) {
     items.forEach((it, i) => it.classList.toggle("hi", i === hiIdx));
     if (hiIdx >= 0) items[hiIdx].scrollIntoView({block:"nearest"});
   });
-
   cw.append(inp, dl);
   d.append(cw);
   return d;
 }
 
-function statRow(s={}){
-  const wrap=el("div",{class:"row"});
-  wrap.append(
-    comboField("entity_id","col_entity", s.entity_id||"", "stats"),
-    field("label","col_label", s.label||""),
-    selectField("aggregate", GEN, s.aggregate||"sum"),
-    field("unit","col_unit", s.unit||""),
-    field("scale","col_scale", s.scale??""),
-    field("decimals","col_decimals", s.decimals??""),
-    field("footnote","col_footnote", s.footnote||""),
-  );
-  wrap.append(delBtn(wrap));
-  return wrap;
-}
-function countRow(c={}){
-  const wrap=el("div",{class:"row"});
-  const eid = Array.isArray(c.entity_id) ? c.entity_id.join(", ") : (c.entity_id||"");
-  wrap.append(
-    comboField("entity_id","col_entities", eid, "entities"),
-    field("to_state","col_tostate", c.to_state||"on"),
-    field("label","col_label", c.label||""),
-    field("unit","col_unit", c.unit||""),
-    field("scale","col_scale", c.scale??""),
-    field("decimals","col_decimals", c.decimals??""),
-    field("footnote","col_footnote", c.footnote||""),
-  );
-  wrap.append(delBtn(wrap));
-  return wrap;
-}
-function field(key,i18nKey,val,list){
-  const d=el("div");
-  d.append(el("label",{["data-i18n"]:i18nKey}, t(i18nKey)));
-  const attrs={class:"f",["data-k"]:key,value:val};
-  if(list) attrs.list=list;
-  d.append(el("input",attrs));
+// ---- totals and events: one collapsible entry each
+function box(key, i18nKey, val, opts={}){
+  const d = el("div", opts.wide ? {class: "wide"} : {});
+  d.append(el("label", {class: "lbl", "data-i18n": i18nKey}, t(i18nKey)));
+  if (opts.select) {
+    const s = el("select", {class: "f", "data-k": key});
+    opts.select.forEach(([v, k]) => {
+      const o = el("option", {value: v, "data-i18n": k}, t(k));
+      if (v === val) o.selected = true;
+      s.append(o);
+    });
+    d.append(s);
+  } else {
+    const a = {class: "f", "data-k": key, value: val ?? ""};
+    if (opts.type) a.type = opts.type;
+    if (opts.inputmode) a.inputmode = opts.inputmode;
+    d.append(el("input", a));
+  }
   return d;
 }
-function selectField(key,opts,val){
-  // aggregate options (sum/mean/max/delta) are technical, left untranslated
-  const d=el("div"); d.append(el("label",{["data-i18n"]:"col_"+key}, t("col_"+key)));
-  const s=el("select",{class:"f",["data-k"]:key});
-  opts.forEach(o=>{const op=el("option",{value:o},o); if(o===val)op.selected=true; s.append(op);});
-  d.append(s); return d;
+const AGG = [["sum","agg_sum"],["mean","agg_mean"],["max","agg_max"],["delta","agg_delta"]];
+
+function makeItem(kind, d, open){
+  const item = el("div", {class: "item" + (open ? " open" : ""), "data-kind": kind});
+  const head = el("button", {class: "item-head", type: "button", "aria-expanded": String(!!open)});
+  const txt = el("div", {class: "item-text"});
+  txt.append(el("div", {class: "item-title"}), el("div", {class: "item-sub"}));
+  head.append(txt, chev());
+  head.onclick = () => {
+    const o = item.classList.toggle("open");
+    head.setAttribute("aria-expanded", String(o));
+  };
+  const body = el("div", {class: "item-body"});
+  const fields = el("div", {class: "fields"});
+  const more = el("div", {class: "fields"});
+  if (kind === "stat") {
+    fields.append(
+      Object.assign(comboField("entity_id", "f_entity", d.entity_id || "", "stats"), {className: "wide"}),
+      box("label", "f_label", d.label || ""),
+      box("aggregate", "f_aggregate", d.aggregate || "sum", {select: AGG}),
+      box("unit", "f_unit", d.unit || ""),
+    );
+  } else {
+    const eid = Array.isArray(d.entity_id) ? d.entity_id.join(", ") : (d.entity_id || "");
+    fields.append(
+      Object.assign(comboField("entity_id", "f_entities", eid, "entities"), {className: "wide"}),
+      box("label", "f_label", d.label || ""),
+      box("to_state", "f_tostate", d.to_state || "on"),
+      box("unit", "f_unit", d.unit || ""),
+    );
+  }
+  more.append(
+    box("scale", "f_scale", d.scale ?? "", {inputmode: "decimal"}),
+    box("decimals", "f_decimals", d.decimals ?? "", {type: "number", inputmode: "numeric"}),
+    box("footnote", "f_footnote", d.footnote || "", {wide: true}),
+  );
+  const det = el("details", {class: "more"});
+  det.append(el("summary", {"data-i18n": "f_more"}, t("f_more")), more);
+  if (d.scale != null || d.decimals != null || d.footnote) det.open = true;
+  const foot = el("div", {class: "item-foot"});
+  const rm = el("button", {class: "btn danger", type: "button", "data-i18n": "btn_remove"}, t("btn_remove"));
+  rm.onclick = () => { item.remove(); markDirty(); };
+  foot.append(rm);
+  body.append(fields, det, foot);
+  item.append(head, body);
+  item.addEventListener("input", () => updateHead(item));
+  item.addEventListener("change", () => updateHead(item));
+  updateHead(item);
+  return item;
 }
-function delBtn(wrap){ const b=el("button",{class:"del",title:"remove"},"×");
-  b.onclick=()=>wrap.remove(); return b; }
-function addStat(s){ $("statistics").append(statRow(s)); }
-function addCount(c){ $("counts").append(countRow(c)); }
+function updateHead(item){
+  const v = k => { const f = item.querySelector(`.f[data-k="${k}"]`); return f ? f.value.trim() : ""; };
+  const label = v("label"), eid = v("entity_id").replace(/,\s*$/, "");
+  item.querySelector(".item-title").textContent = label || eid || t("item_new");
+  item.querySelector(".item-sub").textContent = label ? eid : "";
+}
+function addStat(s, open){ $("statistics").append(makeItem("stat", s || {}, open)); if (open) markDirty(); }
+function addCount(c, open){ $("counts").append(makeItem("count", c || {}, open)); if (open) markDirty(); }
 
 function readRows(containerId){
   return [...$(containerId).children].map(row=>{
@@ -1740,8 +1941,9 @@ function readRows(containerId){
     row.querySelectorAll(".f").forEach(f=>{
       let v=f.value.trim(); const k=f.dataset.k;
       if(v==="") return;
-      if(k==="scale") v=parseFloat(v);
+      if(k==="scale") v=parseFloat(String(v).replace(",", "."));
       else if(k==="decimals") v=parseInt(v,10);
+      if(typeof v==="number" && !Number.isFinite(v)) return;
       o[k]=v;
     });
     return o;
@@ -1761,49 +1963,56 @@ function collect(){
   };
   const y=$("year").value.trim(), m=$("month").value.trim();
   if(y) cfg.year=parseInt(y,10);
-  if(m) cfg.month=parseInt(m,10);
-  // counts: comma-separated -> list
+  if(m && cfg.period==="monthly") cfg.month=parseInt(m,10);
   cfg.counts.forEach(c=>{
     if(typeof c.entity_id==="string" && c.entity_id.includes(",")){
-      c.entity_id=c.entity_id.split(",").map(x=>x.trim()).filter(Boolean);
+      const l=c.entity_id.split(",").map(x=>x.trim()).filter(Boolean);
+      c.entity_id = l.length===1 ? l[0] : l;
     }
   });
   return cfg;
 }
 
+// ---- unsaved changes: the Save button shows up, like in HA's editors
+let READY = false;
+function markDirty(){ if (READY) $("savebtn").classList.add("show"); }
 async function saveConfig(){
   const r=await fetch("api/config",{method:"POST",headers:{"content-type":"application/json"},
     body:JSON.stringify(collect())});
   $("status").textContent = r.ok ? t("st_saved") : t("st_savefail");
-  // the scheduler re-checks on save; give it a moment, then show the result
-  setTimeout(loadStatus, 1500);
+  if (r.ok) $("savebtn").classList.remove("show");
+  setTimeout(loadStatus, 1500);  // the scheduler re-checks on save
+  return r.ok;
 }
 
-// Auto-generate status line: next scheduled run, last run, pending retry,
-// plus the hassio.addon_stdin hint for people who want their own schedule.
-let STATUS = null;
+// ---- status of the latest run
+let STATUS = null, HAS_RESULT = false;
 function fmtWhen(iso){
   try{ return new Date(iso).toLocaleString(LANG,{dateStyle:"medium",timeStyle:"short"}); }
   catch(e){ return iso; }
 }
 function renderStatus(){
-  const st = STATUS, parts = [];
+  const st = STATUS, lines = [];
   if(st){
-    if(st.next_run) parts.push(t("auto_next")+" "+fmtWhen(st.next_run));
     if(st.last && st.last.at)
-      parts.push(t("auto_last")+" "+fmtWhen(st.last.at)
-        +(st.last.period ? " ("+st.last.period+", " : " (")
+      lines.push(t("auto_last")+" "+fmtWhen(st.last.at)+" ("
+        +(st.last.period ? st.last.period+", " : "")
         +(st.last.ok ? t("auto_ok") : t("auto_failed"))+")");
-    if(st.next_push) parts.push(t("auto_nextpush")+" "+fmtWhen(st.next_push));
-    if(st.push_error) parts.push(t("auto_retry")+" "+st.push_error);
+    if(st.next_run) lines.push(t("auto_next")+" "+fmtWhen(st.next_run));
+    if(st.next_push) lines.push(t("auto_nextpush")+" "+fmtWhen(st.next_push));
     const fails = Object.values(st.failing||{});
-    if(fails.length && fails[0].error) parts.push(t("auto_retry")+" "+fails[0].error);
+    if(fails.length && fails[0].error) lines.push(t("auto_retry")+" "+fails[0].error);
+    if(st.push_error) lines.push(t("auto_retry")+" "+st.push_error);
   }
-  $("auto_status").textContent = parts.join(" · ");
-  const hint = el("span");
-  hint.textContent = t("auto_stdin").replace("{slug}", (st && st.slug) || "<slug>");
-  if(parts.length) $("auto_status").append(el("br"));
-  $("auto_status").append(hint);
+  const p = $("latest_text"); p.textContent = "";
+  if(!lines.length && !HAS_RESULT) lines.push(t("latest_none"));
+  lines.forEach((l, i) => { if (i) p.append(el("br")); p.append(l); });
+  renderNotes();
+}
+function renderNotes(){
+  $("dash_hint").textContent = t("dash_hint").replace("{url}", "/local/ha-wrapped/latest.html");
+  $("auto_hint").textContent = t("auto_stdin").replace("{action}", "hassio.addon_stdin")
+    .replace("{slug}", (STATUS && STATUS.slug) || "<slug>");
 }
 async function loadStatus(){
   try{ STATUS = await fetch("api/status",{cache:"no-store"}).then(r=>r.json()); }
@@ -1811,16 +2020,10 @@ async function loadStatus(){
   renderStatus();
 }
 
-function showLinks(){ $("links").style.display="flex"; }
+function showLinks(){ HAS_RESULT = true; $("lnk_view").hidden = false; $("lnk_dl").hidden = false; renderStatus(); }
 
-// Open / download the generated wrapped.
-//
-// We must NOT point a link (or a target=_blank tab) at the ingress "view"/
-// "download" URLs: Home Assistant returns 401 for ingress paths opened as a
-// top-level navigation in a new tab -- they are only valid as sub-requests
-// from inside the authenticated HA iframe. So we fetch the file the same way
-// the api/* calls already do (the request carries the ingress session) and
-// show it full-screen in an isolated iframe right here in the panel.
+// Open / download. Ingress URLs only work as requests from inside the HA
+// frame (a new tab gets 401), so fetch the file and show it in an iframe here.
 async function openWrapped(){
   $("status").textContent = t("st_working");
   try{
@@ -1833,15 +2036,13 @@ async function openWrapped(){
 }
 function closeWrapped(){
   $("viewer").classList.remove("open");
-  $("viewer-frame").srcdoc = "";  // unload the page so it stops animating
+  $("viewer-frame").srcdoc = "";  // unload it so it stops animating
 }
-
 async function downloadWrapped(){
   try{
     const r = await fetch("download", {cache:"no-store"});
     if(!r.ok) throw new Error("HTTP "+r.status);
-    const a = el("a", {href: URL.createObjectURL(await r.blob()),
-                       download: "ha_wrapped.html"});
+    const a = el("a", {href: URL.createObjectURL(await r.blob()), download: "ha_wrapped.html"});
     document.body.append(a); a.click(); a.remove();
   }catch(e){ $("status").textContent = t("st_error"); }
 }
@@ -1849,7 +2050,7 @@ async function downloadWrapped(){
 async function generate(){
   await saveConfig();
   const btn=$("genbtn"); btn.disabled=true; btn.textContent=t("st_generating");
-  $("status").textContent=t("st_working"); $("log").style.display="block"; $("log").textContent="";
+  $("status").textContent=t("st_working"); $("log").hidden=false; $("log").textContent="";
   try{
     const r=await fetch("api/generate",{method:"POST"});
     const j=await r.json();
@@ -1861,18 +2062,15 @@ async function generate(){
   loadStatus();
 }
 
-// If a wrapped was generated in an earlier session it's still on disk, so
-// reveal the links on load too -- otherwise the only way to open it would be
-// to regenerate. A HEAD probe avoids pulling the whole file just to check.
+// A wrapped from an earlier session is still on disk: offer Open/Download.
 async function checkExisting(){
   try{
     const r=await fetch("view",{method:"HEAD"});
     if(r.ok) showLinks();
-  }catch(e){ /* nothing generated yet, or offline -- links stay hidden */ }
+  }catch(e){ /* nothing generated yet */ }
 }
 
-// AI Task entities for the "AI Task entity" dropdown. The saved value stays
-// selectable even before (or without) the entity list loading.
+// ---- AI texts
 function setAiEntities(list, keep){
   const sel = $("ai_task_entity");
   const ids = list.map(e => e.entity_id);
@@ -1880,19 +2078,26 @@ function setAiEntities(list, keep){
   [...sel.options].slice(1).forEach(o => o.remove());
   ids.forEach(id => {
     const ent = list.find(e => e.entity_id === id);
-    const label = ent && ent.name && ent.name !== id ? `${ent.name} (${id})` : id;
+    const label = ent && ent.name && ent.name !== id ? ent.name : id;
     sel.append(el("option", {value: id}, label));
   });
   sel.value = keep || "";
 }
-// Show only the fields that matter for the chosen provider.
 function syncAi(){
   const p = $("ai_provider").value;
-  $("ai_task_wrap").style.display = (p === "auto" || p === "ai_task") ? "" : "none";
-  $("apikey_wrap").style.display  = (p === "auto" || p === "anthropic") ? "" : "none";
+  $("ai_task_wrap").hidden = !(p === "auto" || p === "ai_task");
+  $("apikey_wrap").hidden  = !(p === "auto" || p === "anthropic");
+}
+// Empty year/month means "the latest": show that value as the placeholder.
+function syncPeriod(){
+  const monthly = $("period").value === "monthly";
+  $("month").hidden = !monthly;
+  const now = new Date(), last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  $("year").placeholder = String(monthly ? last.getFullYear() : now.getFullYear());
+  $("month").placeholder = String(last.getMonth() + 1);
 }
 
-// ---- push notification settings
+// ---- push notification
 function fillNotifyTexts(){
   const sel = $("notify_month"); if(!sel) return;
   const keep = sel.value || "12";
@@ -1918,7 +2123,7 @@ function collectNotify(){
   const targets = (tf ? tf.value : "").split(",").map(x => x.trim()).filter(Boolean);
   const day = parseInt($("notify_day").value, 10);
   return {
-    notify_enabled: $("notify_enabled").value === "on",
+    notify_enabled: $("notify_enabled").checked,
     notify_day: Number.isFinite(day) ? Math.min(31, Math.max(1, day)) : 1,
     notify_month: parseInt($("notify_month").value, 10) || 12,
     notify_time: $("notify_time").value || "18:00",
@@ -1927,22 +2132,29 @@ function collectNotify(){
     notify_message: $("notify_message").value.trim(),
   };
 }
+function syncNotify(){
+  const on = $("notify_enabled").checked;
+  $("notify_more").hidden = !on;
+  $("notify_actions").hidden = !on;
+}
 function initNotify(cfg){
   const on = cfg.notify_enabled === true || String(cfg.notify_enabled).toLowerCase() === "true";
-  $("notify_enabled").value = on ? "on" : "off";
+  $("notify_enabled").checked = on;
   $("notify_day").value = cfg.notify_day || 1;
   fillNotifyTexts();
   $("notify_month").value = String(cfg.notify_month || 12);
   $("notify_time").value = cfg.notify_time || "18:00";
   $("notify_title").value = cfg.notify_title || "";
   $("notify_message").value = cfg.notify_message || "";
+  if (cfg.notify_title || cfg.notify_message) document.querySelector("#notify_more details").open = true;
   const tg = Array.isArray(cfg.notify_targets) ? cfg.notify_targets.join(", ")
            : (cfg.notify_targets || "");
   const w = $("ntargets_wrap"); w.innerHTML = "";
-  const f = comboField("notify_targets", "l_ntargets", tg, "notify");
+  const f = comboField("notify_targets", null, tg, "notify");
   f.querySelector("input").setAttribute("data-i18n-ph", "ph_ntargets");
   f.querySelector("input").placeholder = t("ph_ntargets");
   w.append(f);
+  syncNotify();
 }
 async function testNotify(){
   const btn = $("ntestbtn"); btn.disabled = true;
@@ -1956,7 +2168,7 @@ async function testNotify(){
     const bad = (j.results||[]).filter(x => !x.ok);
     $("nstatus").textContent = !(j.results||[]).length ? t("st_nnotarget")
       : (j.ok ? t("st_nsent") : t("st_nfail"))
-        + (bad.length ? " (" + bad.map(x => x.target + ": " + (x.error||"")).join("; ") + ")" : "");
+        + (bad.length ? ": " + bad.map(x => x.target + " " + (x.error||"")).join("; ") : "");
   }catch(e){ $("nstatus").textContent = t("st_error") + ": " + e; }
   btn.disabled = false;
 }
@@ -1972,12 +2184,12 @@ async function loadEntities(){
     if(Array.isArray(stats)) STAT_LIST = stats;
     if(Array.isArray(ents))  ENT_LIST  = ents;
     setAiEntities(ENT_LIST.filter(e => e.domain === "ai_task"), $("ai_task_entity").value);
-  }catch(e){ /* pickers are a nicety; typing still works */ }
+  }catch(e){ /* pickers are a nicety, typing still works */ }
 }
 
-// Deep link: the HA app panel at /app/<slug>/wrapped (where a push points)
-// sends its route tail to this page once we subscribe. "/wrapped" opens the
-// result straight away instead of the settings.
+// Deep link: HA's app panel at /app/<slug>/wrapped (where the push points)
+// hands its route tail to this page once we subscribe; "/wrapped" opens the
+// result instead of the settings.
 let deepLinked = false;
 window.addEventListener("message", ev => {
   const d = ev.data || {};
@@ -1989,30 +2201,31 @@ try { window.parent.postMessage({type: "home-assistant/subscribe-properties"}, "
 
 async function init(){
   const cfg=await fetch("api/config").then(r=>r.json());
-  // migrate legacy country-named number formats to the neutral keys
   const NF_LEGACY={en:"comma_dot",de:"dot_comma"};
   if(cfg.number_format in NF_LEGACY) cfg.number_format=NF_LEGACY[cfg.number_format];
   if(cfg.ai_task_entity) setAiEntities([], cfg.ai_task_entity);
   ["house_name","period","language","number_format","theme","tz_offset","tone","anthropic_api_key","auto_generate","ai_provider","ai_task_entity"]
     .forEach(k=>{ if(cfg[k]!=null) $(k).value=cfg[k]; });
-  syncAi();
-  $("ai_provider").addEventListener("change", syncAi);
-  initNotify(cfg);
-  // only repopulate year/month from a real number -- a legacy config could
-  // still carry a stray "None"/"auto" string we don't want to show as a value
+  // only real numbers: a legacy config could carry "None"/"auto" strings
   if(Number.isFinite(+cfg.year) && String(cfg.year).trim()!=="") $("year").value=cfg.year;
   if(Number.isFinite(+cfg.month) && String(cfg.month).trim()!=="") $("month").value=cfg.month;
-  // switch the whole UI to the saved language, and again whenever it changes
-  applyLang($("language").value || "en");
+  initNotify(cfg);
+  syncAi(); syncPeriod();
+  $("ai_provider").addEventListener("change", syncAi);
+  $("period").addEventListener("change", syncPeriod);
+  $("notify_enabled").addEventListener("change", syncNotify);
   $("language").addEventListener("change", e => { applyLang(e.target.value); renderStatus(); });
-  // same for the theme: reflect the dropdown into the config UI live
-  applyTheme($("theme").value || "auto");
   $("theme").addEventListener("change", e => applyTheme(e.target.value));
-  (cfg.statistics||[]).forEach(addStat);
-  (cfg.counts||[]).forEach(addCount);
-  if(!(cfg.statistics||[]).length) addStat();
-  if(!(cfg.counts||[]).length) addCount();
-  applyLang($("language").value || "en");  // re-apply for the freshly added rows
+  applyTheme($("theme").value || "auto");
+  (cfg.statistics||[]).forEach(s => addStat(s, false));
+  (cfg.counts||[]).forEach(c => addCount(c, false));
+  if(!(cfg.statistics||[]).length && !(cfg.counts||[]).length){ addStat({}, true); addCount({}, true); }
+  applyLang($("language").value || "en");
+  const page = document.querySelector(".page");
+  page.addEventListener("input", ev => { if (!ev.target.closest("#latest")) markDirty(); });
+  page.addEventListener("change", ev => { if (!ev.target.closest("#latest")) markDirty(); });
+  READY = true;
+  renderStatus();
   loadEntities();
   checkExisting();
   loadStatus();

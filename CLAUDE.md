@@ -225,6 +225,16 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
 - Regenerate `docs/screenshot.png` with Playwright after visual changes:
   480x860 viewport, deviceScaleFactor 2, scroll to `.card` index 1, wait
   ~2.5s for the odometer animation.
+- The app config UI (`INDEX_HTML` in `server.py`) is built like an HA
+  settings page: `.card` with an `h2`, `.row` = `.info` (`.name` + `.desc`)
+  left and `.ctl` right (stacks under 600px), `.actions` footer per card,
+  HA filled fields, `.switch` checkbox, `.fab` Save that appears on the
+  first edit (`markDirty()`). Totals/Events entries are `makeItem()`
+  collapsibles: `.item-head` (title = name or entity) and `.item-body` with
+  the `.f[data-k]` fields `readRows()` collects; scale/decimals/footnote sit
+  in a `details.more`. Copy is plain and user-facing (see `I18N`): no
+  config keys like `to_state`/`aggregate` in labels, no em dashes, no
+  emoji or check marks, sentence case. Keep it that way.
 - **After any notable add-on UI change, regenerate the config-UI
   screenshots** `docs/config-dark.png` (EN, dark) and `docs/config-light.png`
   (DE, light), shown side by side in a 2-column table in the README. Recipe:
