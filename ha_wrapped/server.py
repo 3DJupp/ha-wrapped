@@ -701,7 +701,12 @@ async def scheduler(app: web.Application) -> None:
 # current year so far and send a "your wrapped is ready" push through any
 # notify service (Companion app, persistent_notification, ...). A notification
 # day in January announces the year that just ended instead. Tapping the push
-# opens /local/ha-wrapped/latest.html, which publish() keeps current.
+# opens this app's panel at /app/<slug>/wrapped: the HA frontend hands the
+# route tail ("/wrapped") to the Ingress page via postMessage, and the config
+# UI then opens the wrapped full-screen (see the "home-assistant/properties"
+# listener in INDEX_HTML). /app/<slug> works whether or not the app is shown
+# in the sidebar. The Companion app only follows frontend routes, so a static
+# file like /local/... does not open from a push.
 
 NOTIFY_TEXT = {
     "en": ("Your {year} at home is ready",
@@ -719,7 +724,10 @@ NOTIFY_TEXT = {
     "pt": ("Seu {year} em casa está pronto",
            "{house} Wrapped {year}: toque para ver o que sua casa aprontou."),
 }
-NOTIFY_URL = "/local/ha-wrapped/latest.html"
+def notify_url() -> str:
+    """Frontend route that opens the wrapped from a push."""
+    slug = addon_slug()
+    return f"/app/{slug}/wrapped" if slug else "/app"
 # a push that is this late (Core or the app were down) is skipped, not sent
 NOTIFY_WINDOW = _dt.timedelta(days=3)
 NOTIFY_LOCK = threading.Lock()
@@ -806,8 +814,8 @@ def send_push(cfg: dict, *, year: int, targets: list[str] | None = None) -> list
         if t != "persistent_notification":
             # Companion app: open the wrapped on tap (iOS `url`, Android
             # `clickAction`); one `tag` so a re-send replaces, not stacks
-            body["data"] = {"url": NOTIFY_URL, "clickAction": NOTIFY_URL,
-                            "tag": "ha_wrapped"}
+            url = notify_url()
+            body["data"] = {"url": url, "clickAction": url, "tag": "ha_wrapped"}
         try:
             r = requests.post(f"{SUPERVISOR_CORE}/api/services/notify/{t}",
                               headers={"Authorization": f"Bearer {token()}",
@@ -1966,6 +1974,18 @@ async function loadEntities(){
     setAiEntities(ENT_LIST.filter(e => e.domain === "ai_task"), $("ai_task_entity").value);
   }catch(e){ /* pickers are a nicety; typing still works */ }
 }
+
+// Deep link: the HA app panel at /app/<slug>/wrapped (where a push points)
+// sends its route tail to this page once we subscribe. "/wrapped" opens the
+// result straight away instead of the settings.
+let deepLinked = false;
+window.addEventListener("message", ev => {
+  const d = ev.data || {};
+  if (ev.source !== window.parent || d.type !== "home-assistant/properties") return;
+  const path = (d.route && d.route.path) || "";
+  if (!deepLinked && /^\/(wrapped|view)\b/.test(path)) { deepLinked = true; openWrapped(); }
+});
+try { window.parent.postMessage({type: "home-assistant/subscribe-properties"}, "*"); } catch(e) {}
 
 async function init(){
   const cfg=await fetch("api/config").then(r=>r.json());

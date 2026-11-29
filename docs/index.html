@@ -526,9 +526,7 @@ function roundRect(ctx, x, y, w, h, r){
   ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-async function drawStory(){
-  // the page's web fonts, if they loaded; don't wait forever when offline
-  try{ await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]); }catch(e){}
+function drawStory(){
   const {w, h} = STORY, P = 80;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const ctx = c.getContext("2d");
@@ -625,18 +623,33 @@ shot.addEventListener("click", e => { if(e.target === shot) closeShot(); });
 let shotUrl = null;
 function closeShot(){
   shot.classList.remove("open");
-  if(shotUrl){ URL.revokeObjectURL(shotUrl); shotUrl = null; }
 }
 
+// Build the PNG in the background once the page is idle and its fonts are in,
+// so the button only has to show it. A click before that just waits for the
+// same promise.
+let storyJob = null;
+function prepareStory(){
+  if(!storyJob) storyJob = (async () => {
+    try{ await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 4000))]); }catch(e){}
+    const canvas = drawStory();
+    return await new Promise(r => canvas.toBlob(r, "image/png"));
+  })();
+  return storyJob;
+}
 const saveBtn = document.getElementById("save-story");
+if(saveBtn){
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 800));
+  addEventListener("load", () => idle(() => prepareStory(), {timeout: 3000}));
+}
 if(saveBtn) saveBtn.addEventListener("click", async () => {
   saveBtn.disabled = true;
   try{
-    const canvas = await drawStory();
-    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    const blob = await prepareStory();
+    if(!blob) throw new Error("no image");
     const name = `ha-wrapped-${String(DATA.period_label || DATA.year || "story")
       .replace(/[^0-9A-Za-z]+/g, "-").replace(/^-|-$/g, "").toLowerCase()}.png`;
-    shotUrl = URL.createObjectURL(blob);
+    shotUrl = shotUrl || URL.createObjectURL(blob);
     shot.querySelector("img").src = shotUrl;
     const bar = shot.querySelector(".bar"); bar.innerHTML = "";
     const file = new File([blob], name, {type: "image/png"});

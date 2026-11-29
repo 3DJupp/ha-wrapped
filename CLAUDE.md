@@ -121,15 +121,23 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
   `run_notify_due()` runs on each scheduler tick: on the day it
   `_run_one()`s the current year (January -> previous year,
   `notify_year()`), then `send_push()` to every target with
-  `data.url`/`clickAction` = `/local/ha-wrapped/latest.html`. Once per year
+  `data.url`/`clickAction` = `notify_url()` = `/app/<slug>/wrapped`. The
+  Companion app only follows frontend routes (a `/local/...` file does
+  nothing). HA's app panel (`ha-panel-app`, generic `/app/<slug>` works
+  without a sidebar entry) passes the route tail to the Ingress page via
+  postMessage once the page sends `home-assistant/subscribe-properties`;
+  INDEX_HTML listens for `home-assistant/properties` and calls
+  `openWrapped()` when `route.path` is `/wrapped` (or `/view`). Once per year
   (`n:YYYY` in AUTO_STATE), retried with `_retry_wait` backoff on failure
   (`_fail["n:YYYY"]`, surfaced as `push_error` in `/api/status`, kept out of
   `failing`), skipped after `NOTIFY_WINDOW` (3 days). `api/notify_services`
   lists notify services for the multi-select combo (`comboField(...,
   "notify")` appends comma-separated), `api/notify_test` sends immediately
   with the posted form values, no render.
-- Story image (`template.html`): the recap card's `#save-story` button runs
-  `drawStory()`, which paints a 1080x1920 PNG on a canvas straight from
+- Story image (`template.html`): `prepareStory()` builds the PNG once in the
+  background (on `load` + idle, after `document.fonts.ready` or 4 s) and
+  caches the promise; the recap card's `#save-story` button only awaits it.
+  `drawStory()` (sync) paints a 1080x1920 PNG on a canvas straight from
   `DATA` (dark palette, up to 10 stats, 1 or 2 columns, mini bar charts), no
   library. Preview overlay `.shot` with Web Share (files) when available,
   else a download link; a press-and-hold hint for WebViews. Strings
