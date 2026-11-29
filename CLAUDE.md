@@ -4,9 +4,12 @@
 
 HA Wrapped: a Spotify-Wrapped-style year review for Home Assistant.
 `wrapped.py` pulls a year of stats from an HA instance, optionally generates
-witty copy via the Anthropic API, and renders a self-contained HTML story
-from `template.html`. It ships two ways: a CLI/Docker one-liner, and a
-dedicated Home Assistant **add-on** (`ha_wrapped/`) with an Ingress UI.
+witty copy (via HA's own AI Task or the Anthropic API), and renders a
+self-contained HTML story from `template.html`. It ships two ways: a
+CLI/Docker one-liner, and a dedicated Home Assistant **app** (`ha_wrapped/`)
+with an Ingress UI. HA renamed add-ons to apps in 2026.2; user-facing text
+says "app", while code, manifest keys and HA APIs keep their add-on names
+(`hassio.addon_stdin`, `supervisor_add_addon_repository`, ...).
 
 ## File map
 
@@ -47,7 +50,11 @@ dedicated Home Assistant **add-on** (`ha_wrapped/`) with an Ingress UI.
 - `config.example.yaml` — documented example config. Real configs are
   `config.yaml` (gitignored).
 - `docs/index.html` — pre-rendered demo with sample data, served via
-  GitHub Pages (Settings: branch `main`, folder `/docs`).
+  GitHub Pages (Settings: branch `main`, folder `/docs`) at
+  https://3djupp.github.io/ha-wrapped/. Its payload carries `demo: true`,
+  which makes `template.html` rewrite the sample year in every *string*
+  (labels, quips, dates) to the visitor's current year at load time, so
+  the demo never looks stale. Keep `demo: true` when re-rendering.
 - `docs/screenshot.png` — README hero, 480x860 @2x of the first stat card.
 - `docs/config-dark.png` / `docs/config-light.png` — add-on config-UI shots
   (EN/dark, DE/light) shown side by side in the README. Regenerate on
@@ -93,6 +100,19 @@ dedicated Home Assistant **add-on** (`ha_wrapped/`) with an Ingress UI.
   `chart()` in `template.html`; `payload.meta` (generated_at, range,
   ai_copy, entities[]) feeds the on-page status panel. The template must
   degrade gracefully when `theme`/`meta`/`period` are missing.
+- AI copy providers: `ai_provider` = `auto` (default) | `ai_task` |
+  `anthropic` | `off`, resolved by `resolve_ai_provider()` and run by
+  `generate_copy()`. `auto` = anthropic if a key is set (keeps existing
+  setups unchanged), else ai_task if HA has an `ai_task.*` entity (or
+  `ai_task_entity` is set), else off. `ai_task_copy()` POSTs
+  `/api/services/ai_task/generate_data?return_response` with the shared
+  `copy_prompt()`; no `entity_id` = HA's preferred AI Task entity, and if
+  that call fails (none set) it retries once with the first `ai_task.*`
+  entity. `parse_copy_json()` takes the outermost `{...}` so local models'
+  fences/preamble don't break it. Timeout 300 s for slow local models. The
+  provider used lands in `payload.meta.ai_provider` and the result dict.
+  The app UI has a provider dropdown + an AI Task entity dropdown fed from
+  `api/entities` (domain `ai_task`), and hides fields that don't apply.
 - Claude copy: `claude_copy()` sends aggregated numbers only (never raw
   history) and expects strict JSON back; any failure falls back to plain
   labels. Model: `claude-sonnet-4-6`. `language`, `tone` and
@@ -104,7 +124,8 @@ dedicated Home Assistant **add-on** (`ha_wrapped/`) with an Ingress UI.
   convention) and it will misreport the magnitude in the quip. The prompt
   tells Claude to reformat that unambiguous number for `language` itself,
   not to re-derive it from a pre-formatted string.
-- Auth via env: `HA_TOKEN` (required), `ANTHROPIC_API_KEY` (optional).
+- Auth via env: `HA_TOKEN` (required), `ANTHROPIC_API_KEY` (optional; the
+  AI Task path needs no extra key, it reuses the HA token).
 - Recap card: the last `.summary` section in `template.html` renders a
   compact grid of every stat (`display_value` + `unit` + `headline`),
   built for screenshots/social sharing. `--export-summary` (in `main()`)

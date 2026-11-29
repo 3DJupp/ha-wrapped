@@ -1,11 +1,12 @@
-# Home Assistant add-on manifest. The Supervisor renders the "Configuration"
+# Home Assistant app manifest (apps were called add-ons before HA 2026.2; the
+# manifest format and the Supervisor are unchanged). The Supervisor renders the "Configuration"
 # tab from `schema:` below -- but the entity lists and most options are edited
-# in the add-on's own Ingress UI (with entity pickers), so the native schema
+# in the app's own Ingress UI (with entity pickers), so the native schema
 # here stays intentionally small.
 name: HA Wrapped
-version: "1.0.12"
+version: "1.0.13"
 slug: ha_wrapped
-description: A Spotify-Wrapped-style year (or month) review for your Home Assistant.
+description: A Spotify-Wrapped-style year (or month) in review for your home, with optional AI copy from Home Assistant's own AI.
 url: https://github.com/3DJupp/ha-wrapped/tree/main/ha_wrapped
 arch:
   - aarch64
@@ -23,7 +24,7 @@ panel_icon: mdi:chart-box
 panel_title: Wrapped
 
 # Reach Home Assistant Core through the Supervisor proxy (statistics over the
-# WebSocket API, history + states over REST) using the add-on's own token --
+# WebSocket API, history + states over REST) using the app's own token --
 # the user never has to create a long-lived access token.
 homeassistant_api: true
 

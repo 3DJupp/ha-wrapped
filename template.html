@@ -284,6 +284,19 @@
 <script>
 let DATA = "__WRAPPED_DATA__";
 
+// Demo page only (docs/index.html carries `demo: true`): move the sample
+// data to the current year, so the live demo never looks a year old. Only
+// text gets rewritten (labels, quips, dates), never the stat numbers.
+if (DATA && typeof DATA === "object" && DATA.demo && DATA.year) {
+  const from = String(DATA.year), to = String(new Date().getFullYear());
+  const shift = v => typeof v === "string" ? v.split(from).join(to)
+    : Array.isArray(v) ? v.map(shift)
+    : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shift(x)]))
+      : v;
+  if (from !== to) { DATA = shift(DATA); DATA.year = +to; }
+}
+
 // self-debug: detect the raw, un-rendered template gracefully
 const rendered = typeof DATA === "object" && DATA && Array.isArray(DATA.stats);
 if(!rendered){
@@ -368,7 +381,8 @@ if(!rendered){
   if(m.generated_at) check("ok", `generated: ${m.generated_at}`);
   if(m.range) check("ok", `range: ${m.range[0]} … ${m.range[1]}`);
   if("ai_copy" in m) check(m.ai_copy ? "ok" : "warn",
-    m.ai_copy ? "AI copy: generated" : "AI copy: fallback labels");
+    m.ai_copy ? "AI copy: generated" + ({ai_task:" (Home Assistant AI Task)",anthropic:" (Claude API)"}[m.ai_provider] || "")
+              : "AI copy: fallback labels");
   (m.entities || []).forEach(e => check(
     e.status.startsWith("ok") ? "ok" : "warn",
     `${e.kind} ${e.id}: ${e.status}`));

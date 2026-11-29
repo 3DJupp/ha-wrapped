@@ -1,15 +1,15 @@
-# HA Wrapped — Home Assistant add-on
+# HA Wrapped, a Home Assistant app
 
 A Spotify-Wrapped-style year (or month) review for your Home Assistant —
 configured and served entirely inside HA. No long-lived token, no separate
 VM, no copying HTML files around.
 
-## Why the add-on
+## Why the app
 
-- **No token.** The add-on talks to Core through the Supervisor proxy using
+- **No token.** The app talks to Core through the Supervisor proxy using
   its own credentials. You never create a long-lived access token.
 - **Config in the UI.** Entities *and* every other option (period, language,
-  theme, tone, API key…) are set in the add-on's own web UI, which appears
+  theme, tone, AI copy…) are set in the app's own web UI, which appears
   in the Home Assistant sidebar. The entity fields have pickers fed live
   from your instance (the statistics picker only lists entities that
   actually have long-term statistics).
@@ -23,22 +23,24 @@ VM, no copying HTML files around.
 
 ## Install
 
-This is a Home Assistant **add-on** (installed via the Add-on Store /
-Supervisor), *not* a HACS integration — HACS does not manage add-ons.
+This is a Home Assistant **app** (called add-on before Home Assistant
+2026.2), installed under Settings → Apps. It is *not* a Marketplace (HACS)
+integration, the Marketplace does not manage apps.
 
 One click to add the repository:
 
 [![Add repository to your Home Assistant instance.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2F3DJupp%2Fha-wrapped)
 
-Or manually: Settings → Add-ons → Add-on store → ⋮ → **Repositories**, add
+Or manually: Settings → Apps, open the store, ⋮ → **Repositories**, add
 `https://github.com/3DJupp/ha-wrapped`. Then install **HA Wrapped**, start it,
-and open the UI (sidebar **Wrapped**, or the add-on's **Open Web UI**).
+and open the UI (sidebar **Wrapped**, or the app's **Open Web UI**).
 
 ## Use
 
-1. Fill in **General** (house name, period, language, theme, tone). To enable
-   the witty AI copy, paste an **Anthropic API key** — leave it blank for
-   plain labels.
+1. Fill in **General** (house name, period, language, theme, tone). Under
+   **Witty AI copy** pick who writes the one-liners (see below). The default,
+   *automatic*, needs nothing extra if Home Assistant already has an AI set
+   up.
 2. Add **Statistics** rows (energy, water, temperatures — anything with
    long-term statistics). Pick `sum` for cumulative meters, `mean`/`max` for
    sensors, `delta` for lifetime counters that never reset.
@@ -47,11 +49,26 @@ and open the UI (sidebar **Wrapped**, or the add-on's **Open Web UI**).
    one stat. `to_state` is the state whose arrivals are counted (`on`,
    `closing`, …).
 4. **Save & Generate.** When it finishes, **Open wrapped** shows the page
-   full-screen right inside the add-on panel (use **← Back** to return);
+   full-screen right inside the app panel (use **← Back** to return);
    **Download HTML** saves the self-contained file.
 
-Only aggregated numbers ever leave your network, and only if you set an
-Anthropic API key. No entity history is uploaded anywhere.
+## Witty AI copy
+
+| Setting | What happens |
+|---|---|
+| **automatic** (default) | Claude if an Anthropic key is set, otherwise Home Assistant's AI Task, otherwise plain labels |
+| **Home Assistant AI Task** | Calls the `ai_task.generate_data` action, so whatever AI you set up in Home Assistant writes the copy (OpenAI, Google Gemini, Anthropic, Ollama and other local models). No extra key. **AI Task entity** picks one; *default* uses the one from Settings → System → General → AI suggestions, or the first AI Task entity if none is set there |
+| **Claude API** | Your own Anthropic API key, model `claude-sonnet-4-6` |
+| **off** | Your plain labels |
+
+AI Task needs Home Assistant 2025.8 or newer and at least one AI
+integration that provides an AI Task entity. Local models on small
+hardware can take a minute or two; the app waits up to five minutes and
+falls back to plain labels if nothing usable comes back. The on-page ⓘ
+panel and the log say which provider wrote the copy.
+
+Only aggregated numbers (and your labels) are sent to the AI, and only if
+one is enabled. No entity history is uploaded anywhere.
 
 ## Embed it in a dashboard
 
@@ -83,7 +100,7 @@ aspect_ratio: 150%
 
 ## Automatic generation
 
-Set **Auto-generate** (General section) and hit **Save** to have the add-on
+Set **Auto-generate** (General section) and hit **Save** to have the app
 render the page on its own, no need to open it each time:
 
 - **monthly**: shortly after midnight on the 1st (30 minutes grace, so the
@@ -103,19 +120,19 @@ period themselves.
 Below the buttons the config page shows when the next automatic run is due
 and how the last one went. If a run fails (for example because Home
 Assistant was restarting), the error is shown there and the run is retried
-every hour (every 6 hours after six failures). The add-on log (tab **Log**)
+every hour (every 6 hours after six failures). The app log (tab **Log**)
 has the details, prefixed `[auto]`.
 
 Combined with a Webpage card pointing at `/local/ha-wrapped/monthly.html` or
-`yearly.html`, your dashboard updates itself. The add-on has to be running
+`yearly.html`, your dashboard updates itself. The app has to be running
 for any of this, so leave **Start on boot** on.
 
 ### Your own schedule (automations)
 
 For anything the built-in schedule doesn't cover (weekly, a daily refresh of
 the current month, right after a holiday…), trigger a run from a Home
-Assistant automation with the `hassio.addon_stdin` action. The add-on's slug
-is shown on the config page (it's also in the add-on's URL, for example
+Assistant automation with the `hassio.addon_stdin` action. The app's slug
+is shown on the config page (it's also in the app's URL, for example
 `a1b2c3d4_ha_wrapped`).
 
 ```yaml
@@ -145,7 +162,7 @@ Supported `input` values:
 
 `monthly`/`yearly`/`this_*` also publish `monthly.html` / `yearly.html` and a
 period-named copy (`ha_wrapped_2025-08.html`), like the automatic runs.
-Output of triggered runs lands in the add-on log prefixed `[stdin]`.
+Output of triggered runs lands in the app log prefixed `[stdin]`.
 
 ### Last-run sensor
 
@@ -153,18 +170,18 @@ Every generate (manual, automatic or triggered) updates
 `sensor.ha_wrapped_last_run` with the timestamp of that run, plus `ok`,
 `period`, `mode`, `auto_generate`, `next_run` and (on failure) `error`
 attributes. Use it on a dashboard or as an automation trigger, for example to
-get a notification when a fresh wrapped is ready. The add-on re-publishes it
+get a notification when a fresh wrapped is ready. The app re-publishes it
 after a Home Assistant restart.
 
 ## Configuration tab
 
-The native add-on **Configuration** tab only holds `log_level`. Everything
-else lives in the add-on's own UI and is stored in `/data/config.yaml`
+The native app **Configuration** tab only holds `log_level`. Everything
+else lives in the app's own UI and is stored in `/data/config.yaml`
 (persistent across restarts and updates).
 
 ## Notes
 
-- The add-on image installs the engine (`wrapped.py` + `template.html`) from
+- The app image installs the engine (`wrapped.py` + `template.html`) from
   the git ref pinned by `HA_WRAPPED_REF` in `build.yaml` (default `main`).
 - The on-page status panel (ⓘ button) reports which entities delivered data,
   which were skipped, and whether the AI copy was used.

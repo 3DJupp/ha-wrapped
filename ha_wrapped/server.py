@@ -77,6 +77,8 @@ DEFAULT_CONFIG = {
     "theme": "auto",
     "tone": "dry, witty, deadpan",
     "tz_offset": "+01:00",
+    "ai_provider": "auto",
+    "ai_task_entity": "",
     "anthropic_api_key": "",
     "auto_generate": "off",
     "statistics": [],
@@ -1014,8 +1016,20 @@ INDEX_HTML = r"""<!doctype html>
         </select></div>
     </div>
     <div style="margin-top:.75rem"><label data-i18n="l_tone">Tone (AI copy personality)</label><input id="tone"></div>
-    <div style="margin-top:.75rem"><label data-i18n="l_apikey">Anthropic API key (optional, enables witty copy)</label>
-      <input id="anthropic_api_key" type="password" data-i18n-ph="ph_apikey" placeholder="sk-ant-... (leave blank for plain labels)"></div>
+    <div class="grid" style="margin-top:.75rem">
+      <div><label data-i18n="l_ai">Witty AI copy</label>
+        <select id="ai_provider">
+          <option value="auto" data-i18n="opt_ai_auto">automatic</option>
+          <option value="ai_task" data-i18n="opt_ai_task">Home Assistant AI Task</option>
+          <option value="anthropic" data-i18n="opt_ai_anthropic">Claude API (own key)</option>
+          <option value="off" data-i18n="opt_ai_off">off (plain labels)</option>
+        </select></div>
+      <div id="ai_task_wrap"><label data-i18n="l_aientity">AI Task entity</label>
+        <select id="ai_task_entity"><option value="" data-i18n="opt_aientity_default">default from HA settings</option></select></div>
+    </div>
+    <p class="muted" data-i18n="help_ai">AI Task uses the AI you already set up in Home Assistant (OpenAI, Gemini, Ollama ...), no extra key. Only the totals are sent, never your history.</p>
+    <div id="apikey_wrap" style="margin-top:.75rem"><label data-i18n="l_apikey">Anthropic API key (only for the Claude API)</label>
+      <input id="anthropic_api_key" type="password" data-i18n-ph="ph_apikey" placeholder="sk-ant-..."></div>
   </fieldset>
 
   <fieldset>
@@ -1071,10 +1085,10 @@ const I18N = {
     l_month:"Month (monthly only)", l_language:"Language",
     l_numfmt:"Number format", l_theme:"Theme", l_tz:"Timezone offset",
     l_tone:"Tone (AI copy personality)",
-    l_apikey:"Anthropic API key (optional, enables witty copy)",
+    l_apikey:"Anthropic API key (only for the Claude API)",
     opt_yearly:"yearly", opt_monthly:"monthly",
     opt_auto:"auto", opt_dark:"dark", opt_light:"light",
-    ph_auto:"auto", ph_apikey:"sk-ant-... (leave blank for plain labels)",
+    ph_auto:"auto", ph_apikey:"sk-ant-...",
     help_stats:"Long-term statistics (energy, water, temperatures). The picker lists entities that actually have statistics.",
     help_counts:"State-change counts via the history API (laundry loads, doorbell rings). Comma-separate several entities to sum them as one.",
     btn_addstat:"+ Add statistic", btn_addcount:"+ Add count",
@@ -1093,6 +1107,7 @@ const I18N = {
     st_failed:"Failed", st_error:"Error",
     pick_none:"No matching entities. Type the full ID.",
     pick_loading:"Loading entities…",
+    l_ai:"Witty AI copy", opt_ai_auto:"automatic", opt_ai_task:"Home Assistant AI Task", opt_ai_anthropic:"Claude API (own key)", opt_ai_off:"off (plain labels)", l_aientity:"AI Task entity", opt_aientity_default:"default from HA settings", help_ai:"AI Task uses the AI you already set up in Home Assistant (OpenAI, Gemini, Ollama ...), no extra key. Only the totals are sent, never your history.",
   },
   de: {
     title:"HA Wrapped",
@@ -1102,10 +1117,10 @@ const I18N = {
     l_month:"Monat (nur monatlich)", l_language:"Sprache",
     l_numfmt:"Zahlenformat", l_theme:"Design", l_tz:"Zeitzonen-Offset",
     l_tone:"Tonfall (Stil der KI-Texte)",
-    l_apikey:"Anthropic API-Key (optional, aktiviert witzige Texte)",
+    l_apikey:"Anthropic API-Key (nur für die Claude-API)",
     opt_yearly:"jährlich", opt_monthly:"monatlich",
     opt_auto:"automatisch", opt_dark:"dunkel", opt_light:"hell",
-    ph_auto:"automatisch", ph_apikey:"sk-ant-... (leer lassen für schlichte Beschriftungen)",
+    ph_auto:"automatisch", ph_apikey:"sk-ant-...",
     help_stats:"Langzeitstatistiken (Energie, Wasser, Temperaturen). Die Auswahl listet Entitäten, die tatsächlich Statistiken haben.",
     help_counts:"Zustandswechsel über die Verlaufs-API (Waschgänge, Türklingeln). Mehrere Entitäten mit Komma trennen, um sie zusammenzuzählen.",
     btn_addstat:"+ Statistik hinzufügen", btn_addcount:"+ Zählung hinzufügen",
@@ -1124,6 +1139,7 @@ const I18N = {
     st_failed:"Fehlgeschlagen", st_error:"Fehler",
     pick_none:"Keine passende Entität. ID direkt eingeben.",
     pick_loading:"Entitäten werden geladen…",
+    l_ai:"Witzige KI-Texte", opt_ai_auto:"automatisch", opt_ai_task:"Home Assistant KI-Aufgabe", opt_ai_anthropic:"Claude-API (eigener Key)", opt_ai_off:"aus (schlichte Beschriftungen)", l_aientity:"KI-Aufgaben-Entität", opt_aientity_default:"Standard aus den HA-Einstellungen", help_ai:"Die KI-Aufgabe nutzt die KI, die du in Home Assistant schon eingerichtet hast (OpenAI, Gemini, Ollama ...), ohne extra Key. Gesendet werden nur die Summen, nie dein Verlauf.",
   },
   fr: {
     title:"HA Wrapped",
@@ -1133,10 +1149,10 @@ const I18N = {
     l_month:"Mois (mensuel uniquement)", l_language:"Langue",
     l_numfmt:"Format des nombres", l_theme:"Thème", l_tz:"Décalage horaire",
     l_tone:"Ton (style des textes IA)",
-    l_apikey:"Clé API Anthropic (facultatif, active les textes spirituels)",
+    l_apikey:"Clé API Anthropic (uniquement pour l'API Claude)",
     opt_yearly:"annuel", opt_monthly:"mensuel",
     opt_auto:"auto", opt_dark:"sombre", opt_light:"clair",
-    ph_auto:"auto", ph_apikey:"sk-ant-... (laisser vide pour des libellés simples)",
+    ph_auto:"auto", ph_apikey:"sk-ant-...",
     help_stats:"Statistiques de long terme (énergie, eau, températures). Le sélecteur liste les entités qui ont réellement des statistiques.",
     help_counts:"Comptages de changements d'état via l'API d'historique (machines à laver, sonnettes). Séparez plusieurs entités par une virgule pour les additionner.",
     btn_addstat:"+ Ajouter une statistique", btn_addcount:"+ Ajouter un comptage",
@@ -1155,6 +1171,7 @@ const I18N = {
     st_failed:"Échec", st_error:"Erreur",
     pick_none:"Aucune entité correspondante. Saisissez l'ID complet.",
     pick_loading:"Chargement des entités…",
+    l_ai:"Textes IA spirituels", opt_ai_auto:"automatique", opt_ai_task:"Tâche IA de Home Assistant", opt_ai_anthropic:"API Claude (votre clé)", opt_ai_off:"désactivé (libellés simples)", l_aientity:"Entité de tâche IA", opt_aientity_default:"par défaut (réglages HA)", help_ai:"La tâche IA utilise l'IA déjà configurée dans Home Assistant (OpenAI, Gemini, Ollama ...), sans clé supplémentaire. Seuls les totaux sont envoyés, jamais votre historique.",
   },
   es: {
     title:"HA Wrapped",
@@ -1164,10 +1181,10 @@ const I18N = {
     l_month:"Mes (solo mensual)", l_language:"Idioma",
     l_numfmt:"Formato numérico", l_theme:"Tema", l_tz:"Desfase horario",
     l_tone:"Tono (estilo de los textos de IA)",
-    l_apikey:"Clave API de Anthropic (opcional, activa textos ingeniosos)",
+    l_apikey:"Clave API de Anthropic (solo para la API de Claude)",
     opt_yearly:"anual", opt_monthly:"mensual",
     opt_auto:"automático", opt_dark:"oscuro", opt_light:"claro",
-    ph_auto:"automático", ph_apikey:"sk-ant-... (déjalo vacío para etiquetas simples)",
+    ph_auto:"automático", ph_apikey:"sk-ant-...",
     help_stats:"Estadísticas de largo plazo (energía, agua, temperaturas). El selector muestra las entidades que realmente tienen estadísticas.",
     help_counts:"Recuentos de cambios de estado mediante la API de historial (lavados, timbres). Separa varias entidades con comas para sumarlas como una.",
     btn_addstat:"+ Añadir estadística", btn_addcount:"+ Añadir recuento",
@@ -1186,6 +1203,7 @@ const I18N = {
     st_failed:"Falló", st_error:"Error",
     pick_none:"Sin coincidencias. Escribe el ID completo.",
     pick_loading:"Cargando entidades…",
+    l_ai:"Textos de IA ingeniosos", opt_ai_auto:"automático", opt_ai_task:"Tarea de IA de Home Assistant", opt_ai_anthropic:"API de Claude (clave propia)", opt_ai_off:"desactivado (etiquetas simples)", l_aientity:"Entidad de tarea de IA", opt_aientity_default:"predeterminada (ajustes de HA)", help_ai:"La tarea de IA usa la IA que ya configuraste en Home Assistant (OpenAI, Gemini, Ollama ...), sin clave extra. Solo se envían los totales, nunca tu historial.",
   },
   it: {
     title:"HA Wrapped",
@@ -1195,10 +1213,10 @@ const I18N = {
     l_month:"Mese (solo mensile)", l_language:"Lingua",
     l_numfmt:"Formato numeri", l_theme:"Tema", l_tz:"Fuso orario",
     l_tone:"Tono (stile dei testi IA)",
-    l_apikey:"Chiave API Anthropic (opzionale, attiva testi arguti)",
+    l_apikey:"Chiave API Anthropic (solo per l'API Claude)",
     opt_yearly:"annuale", opt_monthly:"mensile",
     opt_auto:"auto", opt_dark:"scuro", opt_light:"chiaro",
-    ph_auto:"auto", ph_apikey:"sk-ant-... (lascia vuoto per etichette semplici)",
+    ph_auto:"auto", ph_apikey:"sk-ant-...",
     help_stats:"Statistiche a lungo termine (energia, acqua, temperature). Il selettore elenca le entità che hanno davvero statistiche.",
     help_counts:"Conteggi dei cambi di stato tramite l'API della cronologia (lavaggi, campanelli). Separa più entità con la virgola per sommarle come una.",
     btn_addstat:"+ Aggiungi statistica", btn_addcount:"+ Aggiungi conteggio",
@@ -1217,6 +1235,7 @@ const I18N = {
     st_failed:"Non riuscito", st_error:"Errore",
     pick_none:"Nessuna corrispondenza. Digita l'ID completo.",
     pick_loading:"Caricamento entità…",
+    l_ai:"Testi IA arguti", opt_ai_auto:"automatico", opt_ai_task:"Attività IA di Home Assistant", opt_ai_anthropic:"API Claude (chiave propria)", opt_ai_off:"disattivato (etichette semplici)", l_aientity:"Entità attività IA", opt_aientity_default:"predefinita (impostazioni HA)", help_ai:"L'attività IA usa l'IA già configurata in Home Assistant (OpenAI, Gemini, Ollama ...), senza chiavi extra. Vengono inviati solo i totali, mai la cronologia.",
   },
   nl: {
     title:"HA Wrapped",
@@ -1226,10 +1245,10 @@ const I18N = {
     l_month:"Maand (alleen maandelijks)", l_language:"Taal",
     l_numfmt:"Getalnotatie", l_theme:"Thema", l_tz:"Tijdzone-offset",
     l_tone:"Toon (stijl van AI-teksten)",
-    l_apikey:"Anthropic API-sleutel (optioneel, schakelt geestige teksten in)",
+    l_apikey:"Anthropic API-sleutel (alleen voor de Claude-API)",
     opt_yearly:"jaarlijks", opt_monthly:"maandelijks",
     opt_auto:"auto", opt_dark:"donker", opt_light:"licht",
-    ph_auto:"auto", ph_apikey:"sk-ant-... (leeg laten voor gewone labels)",
+    ph_auto:"auto", ph_apikey:"sk-ant-...",
     help_stats:"Langetermijnstatistieken (energie, water, temperaturen). De keuzelijst toont entiteiten die echt statistieken hebben.",
     help_counts:"Tellingen van statuswijzigingen via de geschiedenis-API (wasbeurten, deurbellen). Scheid meerdere entiteiten met komma's om ze als één op te tellen.",
     btn_addstat:"+ Statistiek toevoegen", btn_addcount:"+ Telling toevoegen",
@@ -1248,6 +1267,7 @@ const I18N = {
     st_failed:"Mislukt", st_error:"Fout",
     pick_none:"Geen overeenkomende entiteit. Typ de volledige ID.",
     pick_loading:"Entiteiten laden…",
+    l_ai:"Geestige AI-teksten", opt_ai_auto:"automatisch", opt_ai_task:"Home Assistant AI-taak", opt_ai_anthropic:"Claude-API (eigen sleutel)", opt_ai_off:"uit (gewone labels)", l_aientity:"AI-taak-entiteit", opt_aientity_default:"standaard uit HA-instellingen", help_ai:"De AI-taak gebruikt de AI die je al in Home Assistant hebt ingesteld (OpenAI, Gemini, Ollama ...), zonder extra sleutel. Alleen de totalen worden verstuurd, nooit je geschiedenis.",
   },
   pt: {
     title:"HA Wrapped",
@@ -1257,10 +1277,10 @@ const I18N = {
     l_month:"Mês (apenas mensal)", l_language:"Idioma",
     l_numfmt:"Formato dos números", l_theme:"Tema", l_tz:"Diferença de fuso horário",
     l_tone:"Tom (estilo dos textos de IA)",
-    l_apikey:"Chave de API da Anthropic (opcional, ativa textos espirituosos)",
+    l_apikey:"Chave de API da Anthropic (só para a API do Claude)",
     opt_yearly:"anual", opt_monthly:"mensal",
     opt_auto:"auto", opt_dark:"escuro", opt_light:"claro",
-    ph_auto:"auto", ph_apikey:"sk-ant-... (deixe vazio para rótulos simples)",
+    ph_auto:"auto", ph_apikey:"sk-ant-...",
     help_stats:"Estatísticas de longo prazo (energia, água, temperaturas). O seletor lista as entidades que realmente têm estatísticas.",
     help_counts:"Contagens de mudanças de estado via API de histórico (lavagens, campainhas). Separe várias entidades por vírgula para somá-las como uma.",
     btn_addstat:"+ Adicionar estatística", btn_addcount:"+ Adicionar contagem",
@@ -1279,6 +1299,7 @@ const I18N = {
     st_failed:"Falhou", st_error:"Erro",
     pick_none:"Nenhuma entidade correspondente. Escreva o ID completo.",
     pick_loading:"A carregar entidades…",
+    l_ai:"Textos de IA espirituosos", opt_ai_auto:"automático", opt_ai_task:"Tarefa de IA do Home Assistant", opt_ai_anthropic:"API do Claude (chave própria)", opt_ai_off:"desligado (rótulos simples)", l_aientity:"Entidade de tarefa de IA", opt_aientity_default:"padrão (configurações do HA)", help_ai:"A tarefa de IA usa a IA que você já configurou no Home Assistant (OpenAI, Gemini, Ollama ...), sem chave extra. Só os totais são enviados, nunca o seu histórico.",
   },
 };
 let LANG = "en";
@@ -1447,6 +1468,7 @@ function collect(){
     language:$("language").value, number_format:$("number_format").value,
     theme:$("theme").value, tz_offset:$("tz_offset").value,
     tone:$("tone").value, anthropic_api_key:$("anthropic_api_key").value,
+    ai_provider:$("ai_provider").value, ai_task_entity:$("ai_task_entity").value,
     auto_generate:$("auto_generate").value,
     statistics:readRows("statistics"), counts:readRows("counts"),
   };
@@ -1560,6 +1582,27 @@ async function checkExisting(){
   }catch(e){ /* nothing generated yet, or offline -- links stay hidden */ }
 }
 
+// AI Task entities for the "AI Task entity" dropdown. The saved value stays
+// selectable even before (or without) the entity list loading.
+function setAiEntities(list, keep){
+  const sel = $("ai_task_entity");
+  const ids = list.map(e => e.entity_id);
+  if (keep && !ids.includes(keep)) ids.push(keep);
+  [...sel.options].slice(1).forEach(o => o.remove());
+  ids.forEach(id => {
+    const ent = list.find(e => e.entity_id === id);
+    const label = ent && ent.name && ent.name !== id ? `${ent.name} (${id})` : id;
+    sel.append(el("option", {value: id}, label));
+  });
+  sel.value = keep || "";
+}
+// Show only the fields that matter for the chosen provider.
+function syncAi(){
+  const p = $("ai_provider").value;
+  $("ai_task_wrap").style.display = (p === "auto" || p === "ai_task") ? "" : "none";
+  $("apikey_wrap").style.display  = (p === "auto" || p === "anthropic") ? "" : "none";
+}
+
 async function loadEntities(){
   try{
     const [stats,ents]=await Promise.all([
@@ -1568,6 +1611,7 @@ async function loadEntities(){
     ]);
     if(Array.isArray(stats)) STAT_LIST = stats;
     if(Array.isArray(ents))  ENT_LIST  = ents;
+    setAiEntities(ENT_LIST.filter(e => e.domain === "ai_task"), $("ai_task_entity").value);
   }catch(e){ /* pickers are a nicety; typing still works */ }
 }
 
@@ -1576,8 +1620,11 @@ async function init(){
   // migrate legacy country-named number formats to the neutral keys
   const NF_LEGACY={en:"comma_dot",de:"dot_comma"};
   if(cfg.number_format in NF_LEGACY) cfg.number_format=NF_LEGACY[cfg.number_format];
-  ["house_name","period","language","number_format","theme","tz_offset","tone","anthropic_api_key","auto_generate"]
+  if(cfg.ai_task_entity) setAiEntities([], cfg.ai_task_entity);
+  ["house_name","period","language","number_format","theme","tz_offset","tone","anthropic_api_key","auto_generate","ai_provider","ai_task_entity"]
     .forEach(k=>{ if(cfg[k]!=null) $(k).value=cfg[k]; });
+  syncAi();
+  $("ai_provider").addEventListener("change", syncAi);
   // only repopulate year/month from a real number -- a legacy config could
   // still carry a stray "None"/"auto" string we don't want to show as a value
   if(Number.isFinite(+cfg.year) && String(cfg.year).trim()!=="") $("year").value=cfg.year;

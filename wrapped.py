@@ -4,11 +4,13 @@ HA Wrapped - a Spotify-Wrapped-style year review for your Home Assistant.
 
 Pulls long-term statistics (WebSocket API) and state-change counts (REST API)
 for a configurable list of entities, optionally generates witty copy (in the
-configured language) via the Claude API, and renders a self-contained shareable HTML file.
+configured language) via Home Assistant's own AI Task or the Claude API, and
+renders a self-contained shareable HTML file.
 
 Usage:
     export HA_TOKEN="<long-lived access token>"
-    export ANTHROPIC_API_KEY="sk-ant-..."   # optional, for the witty copy
+    export ANTHROPIC_API_KEY="sk-ant-..."   # optional; without it the copy
+                                            # comes from HA's AI Task, if set up
     python3 wrapped.py --config config.yaml
 
 Requires: pip install websockets pyyaml requests
@@ -370,22 +372,24 @@ def fetch_count(ha_url, token, entity_ids, to_state, start, end,
     return count, series
 
 
-# ------------------------------------------------------- Claude copy
+# --------------------------------------------------------------- AI copy
+#
+# Two ways to get the witty one-liners, picked by `ai_provider`:
+#   ai_task   -> Home Assistant's own `ai_task.generate_data` action, so
+#                whatever AI the user already set up in HA (OpenAI, Gemini,
+#                Anthropic, a local Ollama ...) writes the copy. No extra key.
+#   anthropic -> the Claude API directly, with `anthropic_api_key`.
+#   auto      -> anthropic if a key is set (keeps existing setups as they
+#                were), otherwise ai_task if HA has an AI Task entity.
+#   off       -> plain labels.
+# Every path sends aggregated numbers only and returns {} on any failure.
+
+AI_PROVIDERS = ("auto", "ai_task", "anthropic", "off")
 
 
-def claude_copy(stats, period_label, language="en", tone="dry, witty, deadpan",
-                api_key=None, period_kind="yearly"):
-    """Ask Claude for witty one-liners. Returns {} on any failure.
-
-    `api_key` lets the add-on pass the key from its config; falls back to
-    the ``ANTHROPIC_API_KEY`` env var for the CLI path. `period_kind`
-    (``yearly``/``monthly``) keeps the intro/outro time scope right -- a
-    monthly recap looks ahead to next month, not next year."""
-    key = api_key or os.environ.get("ANTHROPIC_API_KEY")
-    if not key:
-        print("  (no ANTHROPIC_API_KEY set, skipping witty copy)")
-        return {}
-
+def copy_prompt(stats, period_label, language="en",
+                tone="dry, witty, deadpan", period_kind="yearly") -> str:
+    """The copywriting prompt, shared by every provider."""
     # `value` must be unambiguous regardless of the target language: a
     # locale-formatted string like the German "4,343" (= 4.343) reads as
     # "four thousand three hundred forty-three" under the far more common
@@ -401,7 +405,7 @@ def claude_copy(stats, period_label, language="en", tone="dry, witty, deadpan",
     ]
     span = "a single month" if period_kind == "monthly" else "a full year"
     ahead = "next month" if period_kind == "monthly" else "next year"
-    prompt = (
+    return (
         f"You write the copy for a 'Home Assistant Wrapped' page covering "
         f"'{period_label}', a Spotify-Wrapped-style review for a smart "
         "home.\n"
@@ -429,6 +433,38 @@ def claude_copy(stats, period_label, language="en", tone="dry, witty, deadpan",
         "headline = short title (max 6 words, without the number), "
         "quip = one deadpan line putting the number into perspective."
     )
+
+
+def parse_copy_json(text) -> dict:
+    """Pull the JSON object out of a model answer.
+
+    Claude sticks to the format; smaller (local) models like to wrap it in
+    fences or a sentence of preamble, so take the outermost {...} span."""
+    if isinstance(text, dict):
+        return text
+    text = str(text or "").replace("```json", "").replace("```", "").strip()
+    a, b = text.find("{"), text.rfind("}")
+    if a < 0 or b <= a:
+        raise ValueError("no JSON object in the AI answer")
+    data = json.loads(text[a:b + 1])
+    if not isinstance(data, dict):
+        raise ValueError("AI answer is not a JSON object")
+    return data
+
+
+def claude_copy(stats, period_label, language="en", tone="dry, witty, deadpan",
+                api_key=None, period_kind="yearly", log=print):
+    """Ask Claude for witty one-liners. Returns {} on any failure.
+
+    `api_key` lets the add-on pass the key from its config; falls back to
+    the ``ANTHROPIC_API_KEY`` env var for the CLI path. `period_kind`
+    (``yearly``/``monthly``) keeps the intro/outro time scope right -- a
+    monthly recap looks ahead to next month, not next year."""
+    key = api_key or os.environ.get("ANTHROPIC_API_KEY")
+    if not key:
+        log("  (no Anthropic API key set, skipping witty copy)")
+        return {}
+    prompt = copy_prompt(stats, period_label, language, tone, period_kind)
     try:
         r = requests.post(
             "https://api.anthropic.com/v1/messages",
@@ -445,12 +481,102 @@ def claude_copy(stats, period_label, language="en", tone="dry, witty, deadpan",
             timeout=120,
         )
         r.raise_for_status()
-        text = "".join(b.get("text", "") for b in r.json()["content"])
-        text = text.replace("```json", "").replace("```", "").strip()
-        return json.loads(text)
+        return parse_copy_json(
+            "".join(b.get("text", "") for b in r.json()["content"]))
     except Exception as e:  # noqa: BLE001
-        print(f"  (Claude copy failed, using plain labels: {e})")
+        log(f"  (Claude copy failed, using plain labels: {e})")
         return {}
+
+
+def list_ai_task_entities(ha_url: str, token: str) -> list[str]:
+    """IDs of the `ai_task.*` entities HA has (empty if none / unreachable)."""
+    try:
+        r = requests.get(f"{ha_url.rstrip('/')}/api/states",
+                         headers={"Authorization": f"Bearer {token}"},
+                         timeout=30)
+        r.raise_for_status()
+        return sorted(s["entity_id"] for s in r.json()
+                      if str(s.get("entity_id", "")).startswith("ai_task.")
+                      and s.get("state") != "unavailable")
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _ai_task_call(ha_url, token, prompt, entity_id=None):
+    body = {"task_name": "HA Wrapped copy", "instructions": prompt}
+    if entity_id:
+        body["entity_id"] = entity_id
+    r = requests.post(
+        f"{ha_url.rstrip('/')}/api/services/ai_task/generate_data"
+        "?return_response",
+        headers={"Authorization": f"Bearer {token}",
+                 "content-type": "application/json"},
+        json=body,
+        # local models on small hardware can take minutes for a full year
+        timeout=300,
+    )
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+    resp = r.json()
+    resp = resp.get("service_response", resp) if isinstance(resp, dict) else {}
+    return parse_copy_json(resp.get("data", ""))
+
+
+def ai_task_copy(stats, period_label, language="en",
+                 tone="dry, witty, deadpan", *, ha_url, token,
+                 entity_id=None, period_kind="yearly", log=print):
+    """Let Home Assistant's own AI (`ai_task.generate_data`) write the copy.
+
+    With no `entity_id`, HA uses the default AI Task entity from
+    Settings > System > General (AI suggestions). If that isn't set, fall
+    back to the first AI Task entity there is. Returns {} on any failure."""
+    entity_id = (entity_id or "").strip() or None
+    available = list_ai_task_entities(ha_url, token)
+    if not entity_id and not available:
+        log("  (no AI Task entity in Home Assistant, skipping witty copy)")
+        return {}
+    prompt = copy_prompt(stats, period_label, language, tone, period_kind)
+    try:
+        try:
+            return _ai_task_call(ha_url, token, prompt, entity_id)
+        except RuntimeError:
+            # no default AI Task entity set in HA -> pick one ourselves
+            if entity_id or not available:
+                raise
+            log(f"  (no default AI Task entity, using {available[0]})")
+            return _ai_task_call(ha_url, token, prompt, available[0])
+    except Exception as e:  # noqa: BLE001
+        log(f"  (AI Task copy failed, using plain labels: {e})")
+        return {}
+
+
+def resolve_ai_provider(cfg: dict, api_key, ha_url, token) -> str:
+    """Turn `ai_provider` (incl. `auto`) into the provider to actually use."""
+    want = str(cfg.get("ai_provider") or "auto").strip().lower()
+    if want not in AI_PROVIDERS:
+        want = "auto"
+    if want != "auto":
+        return want
+    if api_key:
+        return "anthropic"
+    if cfg.get("ai_task_entity") or list_ai_task_entities(ha_url, token):
+        return "ai_task"
+    return "off"
+
+
+def generate_copy(cfg, stats, period_label, *, provider, api_key, ha_url,
+                  token, period_kind="yearly", log=print) -> tuple[dict, str]:
+    """Run the chosen provider. Returns (copy dict, provider actually used)."""
+    lang = cfg.get("language", "en")
+    tone = cfg.get("tone", "dry, witty, deadpan")
+    if provider == "anthropic":
+        return (claude_copy(stats, period_label, lang, tone, api_key=api_key,
+                            period_kind=period_kind, log=log), "anthropic")
+    if provider == "ai_task":
+        return (ai_task_copy(stats, period_label, lang, tone, ha_url=ha_url,
+                             token=token, entity_id=cfg.get("ai_task_entity"),
+                             period_kind=period_kind, log=log), "ai_task")
+    return {}, "off"
 
 
 # --------------------------------------------------------- social export
@@ -542,13 +668,21 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
     period_id = f"{year}-{month:02d}" if mode == "monthly" else str(year)
     log(f"HA Wrapped {period_id}: {iso(start)} .. {iso(end)}")
     log(f"  [ OK ] config: {n_stats} statistics, {n_counts} counts")
-    if api_key:
-        log("  [ OK ] Anthropic API key: set, witty copy enabled")
-    else:
-        log("  [WARN] Anthropic API key: not set, plain labels only")
     if n_stats + n_counts == 0:
         raise ValueError("no 'statistics:' or 'counts:' entries configured.")
     log(f"  [ OK ] {ha_url}: {check_api(ha_url, token)}")
+    provider = resolve_ai_provider(cfg, api_key, ha_url, token)
+    if provider == "anthropic":
+        if api_key:
+            log("  [ OK ] AI copy: Claude API (Anthropic key set)")
+        else:
+            log("  [WARN] AI copy: Claude API chosen, but no key set")
+    elif provider == "ai_task":
+        ent = cfg.get("ai_task_entity") or "HA default AI Task entity"
+        log(f"  [ OK ] AI copy: Home Assistant AI Task ({ent})")
+    else:
+        log("  [WARN] AI copy: off, plain labels only (set up an AI Task "
+            "entity in HA or add an Anthropic key)")
 
     stats_out = []
     entity_status = []
@@ -682,9 +816,9 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
 
     # --- copywriting
     log("Generating copy ...")
-    copy = claude_copy(stats_out, period_label, lang,
-                       cfg.get("tone", "dry, witty, deadpan"), api_key=api_key,
-                       period_kind=mode)
+    copy, provider = generate_copy(
+        cfg, stats_out, period_label, provider=provider, api_key=api_key,
+        ha_url=ha_url, token=token, period_kind=mode, log=log)
     cards_copy = copy.get("cards", {})
     for s in stats_out:
         cc = cards_copy.get(s["id"], {})
@@ -783,6 +917,7 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
                               .isoformat(timespec="seconds"),
             "range": [iso(start), iso(end)],
             "ai_copy": bool(copy),
+            "ai_provider": provider if copy else "off",
             "entities": entity_status,
         },
     }
@@ -821,6 +956,7 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
         "summary_png": str(png_out.resolve()) if png_out else None,
         "entities": entity_status,
         "ai_copy": bool(copy),
+        "ai_provider": provider if copy else "off",
         "period_label": period_label,
         "ok": ok,
     }
