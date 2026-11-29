@@ -218,10 +218,20 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
 ## Verifying changes
 
 - `python3 -m py_compile wrapped.py`
-- Re-render the demo after template changes: replace the quoted token
-  `"__WRAPPED_DATA__"` in `template.html` with the sample payload from
-  `docs/index.html` (search for `let DATA =`) and write to
-  `docs/index.html`.
+- Re-render the demo after template changes: `python3 tools/render_demo.py`.
+  It takes the sample payload from `docs/index.html` (`let DATA =`), keeps
+  `demo: true`, renders it into `template.html` and adds the demo-only
+  extras: SEO/social `<head>` tags (title, description, canonical, Open
+  Graph/Twitter with `docs/og.png`, JSON-LD SoftwareApplication) and the
+  fixed "Get it for your Home Assistant" link to the repo. Generated user
+  wrapped pages never get these; keep them out of `template.html`.
+- `docs/` also holds files search engines fetch, do not delete or rename
+  them: `google785be0fbad25f98e.html` (Search Console ownership for the
+  URL-prefix property https://3djupp.github.io/ha-wrapped/), the IndexNow key
+  `4b9af3c0c1ce51405a0eb77fac7d759f.txt` (submit with
+  `keyLocation=https://3djupp.github.io/ha-wrapped/<key>.txt`, it only covers
+  URLs under /ha-wrapped/), `sitemap.xml` (bump `lastmod` when the demo
+  changes), and `og.png` (1200x630 social preview).
 - Regenerate `docs/screenshot.png` with Playwright after visual changes:
   480x860 viewport, deviceScaleFactor 2, scroll to `.card` index 1, wait
   ~2.5s for the odometer animation.
