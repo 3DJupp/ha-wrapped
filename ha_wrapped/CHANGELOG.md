@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.14
+
+- **Push notification for Wrapped season.** New *Push notification*
+  section: pick the day (default 1 December), the time and one or more
+  notify services. On that day the app renders the year so far and sends
+  "Your 2026 at home is ready"; tapping it in the Companion app opens the
+  wrapped. Title and text are optional (`{year}`, `{house}`). **Send test**
+  sends it right away. A day in January announces the year that just ended.
+  The status line shows when the next push goes out.
+- **Save story image.** The recap card has a new button that turns the
+  recap into a 1080×1920 PNG for Instagram or WhatsApp stories, drawn right
+  in the browser. Share sheet on phones, download everywhere else.
+
 ## 1.0.13
 
 - **Witty AI copy without an extra API key.** HA Wrapped can now let

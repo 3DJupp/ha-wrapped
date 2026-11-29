@@ -4,7 +4,7 @@
 # in the app's own Ingress UI (with entity pickers), so the native schema
 # here stays intentionally small.
 name: HA Wrapped
-version: "1.0.13"
+version: "1.0.14"
 slug: ha_wrapped
 description: A Spotify-Wrapped-style year (or month) in review for your home, with optional AI copy from Home Assistant's own AI.
 url: https://github.com/3DJupp/ha-wrapped/tree/main/ha_wrapped

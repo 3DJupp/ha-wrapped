@@ -113,6 +113,28 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
   provider used lands in `payload.meta.ai_provider` and the result dict.
   The app UI has a provider dropdown + an AI Task entity dropdown fed from
   `api/entities` (domain `ai_task`), and hides fields that don't apply.
+- Push notification (`server.py`): `notify_enabled`, `notify_day`/
+  `notify_month`/`notify_time` (default 1.12. 18:00), `notify_targets`
+  (notify service names, `notify.` prefix optional), optional
+  `notify_title`/`notify_message` with `{year}`/`{house}` (defaults in
+  `NOTIFY_TEXT`, mirrored as placeholders in the UI's `NOTIFY_DEFAULTS`).
+  `run_notify_due()` runs on each scheduler tick: on the day it
+  `_run_one()`s the current year (January -> previous year,
+  `notify_year()`), then `send_push()` to every target with
+  `data.url`/`clickAction` = `/local/ha-wrapped/latest.html`. Once per year
+  (`n:YYYY` in AUTO_STATE), retried with `_retry_wait` backoff on failure
+  (`_fail["n:YYYY"]`, surfaced as `push_error` in `/api/status`, kept out of
+  `failing`), skipped after `NOTIFY_WINDOW` (3 days). `api/notify_services`
+  lists notify services for the multi-select combo (`comboField(...,
+  "notify")` appends comma-separated), `api/notify_test` sends immediately
+  with the posted form values, no render.
+- Story image (`template.html`): the recap card's `#save-story` button runs
+  `drawStory()`, which paints a 1080x1920 PNG on a canvas straight from
+  `DATA` (dark palette, up to 10 stats, 1 or 2 columns, mini bar charts), no
+  library. Preview overlay `.shot` with Web Share (files) when available,
+  else a download link; a press-and-hold hint for WebViews. Strings
+  `save_image`/`save_share`/`save_download`/`save_close`/`save_hint` live in
+  the engine `i18n` dict. `export_summary_png()` hides `.save`/`.shot`.
 - Claude copy: `claude_copy()` sends aggregated numbers only (never raw
   history) and expects strict JSON back; any failure falls back to plain
   labels. Model: `claude-sonnet-4-6`. `language`, `tone` and

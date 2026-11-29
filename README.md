@@ -21,6 +21,10 @@ share, and optional AI one-liners in your language.
   Home Assistant (AI Task: OpenAI, Gemini, Anthropic, a local Ollama ...).
   Or bring a Claude key, or switch it off.
 - **Yearly and monthly**, generated automatically on the 1st if you want.
+- **A push on the day you pick** (default 1 December): "Your 2026 at home
+  is ready", tap and it opens. Testable from the settings.
+- **Story image in one tap**: the recap as a 1080×1920 PNG, ready for
+  Instagram or WhatsApp.
 - **Private**: only totals go to the AI, never your history.
 - **Not on Home Assistant OS?** The same engine runs from the command line
   or Docker, see [Run it yourself](#run-it-yourself-cli--docker).
