@@ -141,7 +141,7 @@ git clone https://github.com/3DJupp/ha-wrapped.git && cd ha-wrapped && python3 -
 ```
 
 Output: `ha_wrapped_<year>.html` in the current directory.
-Open `docs/index.html` locally or check the [live demo](https://3djupp.github.io/ha-wrapped/) for a preview with sample data.
+Open `docs/demo.html` locally or check the [live demo](https://3djupp.github.io/ha-wrapped/) for a preview with sample data.
 
 ### Self-debug
 
