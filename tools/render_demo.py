@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Re-render the GitHub Pages demo (docs/index.html) from template.html.
+"""Re-render the GitHub Pages demo (docs/demo.html) from template.html.
 
-Takes the sample payload out of the current docs/index.html, keeps
+docs/index.html is the hand-written landing page that shows this demo in a
+phone frame; this script never touches it.
+
+Takes the sample payload out of the current docs/demo.html, keeps
 `demo: true` (the template then moves the sample year to the visitor's
 current year), renders it into template.html and adds what only the public
 demo needs: search/social meta tags, structured data and a link back to the
@@ -15,24 +18,28 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO = ROOT / "docs" / "index.html"
+DEMO = ROOT / "docs" / "demo.html"
 TEMPLATE = ROOT / "template.html"
 
 SITE = "https://3djupp.github.io/ha-wrapped/"
 REPO = "https://github.com/3DJupp/ha-wrapped"
-TITLE = "HA Wrapped: Spotify Wrapped for Home Assistant (live demo)"
+URL = SITE + "demo.html"
+TITLE = "Live demo: Home Assistant Wrapped with sample data | HA Wrapped"
 DESC = ("A Spotify-Wrapped-style year in review for your smart home. "
         "Home Assistant app: laundry loads, liters of water, kWh and doorbell "
         "rings as a story, with AI one-liners from Home Assistant's own AI.")
 
 HEAD = f"""<title>{TITLE}</title>
 <meta name="description" content="{DESC}">
-<link rel="canonical" href="{SITE}">
+<link rel="canonical" href="{URL}">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="HA Wrapped">
 <meta property="og:title" content="{TITLE}">
 <meta property="og:description" content="{DESC}">
-<meta property="og:url" content="{SITE}">
+<meta property="og:url" content="{URL}">
 <meta property="og:image" content="{SITE}og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -41,20 +48,12 @@ HEAD = f"""<title>{TITLE}</title>
 <meta name="twitter:description" content="{DESC}">
 <meta name="twitter:image" content="{SITE}og.png">
 <meta name="theme-color" content="#0e0e12">
-<script type="application/ld+json">{json.dumps({
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "HA Wrapped",
-    "alternateName": "Home Assistant Wrapped",
-    "description": DESC,
-    "url": SITE,
-    "applicationCategory": "UtilitiesApplication",
-    "operatingSystem": "Home Assistant",
-    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
-    "license": "https://opensource.org/licenses/MIT",
-    "codeRepository": REPO,
-    "author": {"@type": "Person", "name": "3DJupp", "url": "https://github.com/3DJupp"},
-}, ensure_ascii=False)}</script>"""
+<script>
+  // inside the landing page's phone frame: start dark, the frame is dark
+  if (window.self !== window.top || new URLSearchParams(location.search).has("embed"))
+    document.documentElement.classList.add("embed"),
+    document.documentElement.dataset.theme = "dark";
+</script>"""
 
 # a small, fixed link to the repo; the demo is where people decide to install
 CTA = f"""
@@ -64,10 +63,13 @@ CTA = f"""
     font:700 12px/1 "IBM Plex Mono",ui-monospace,monospace;
     letter-spacing:.12em; text-transform:uppercase}}
   .get:hover{{filter:brightness(1.1)}}
+  .embed .get{{display:none}}
+  .embed .card{{border:0}}
+  .embed .theme, .embed .dbg-btn{{display:none}}
 </style>
-<a class="get" href="{REPO}">Get it for your Home Assistant</a>
+<a class="get" href="./">Get it for your Home Assistant</a>
 <noscript><p style="padding:24px">HA Wrapped is a Spotify-Wrapped-style year in
-review for Home Assistant. <a href="{REPO}">Install it from GitHub</a>.</p></noscript>
+review for Home Assistant. <a href="./">See how to install it</a>.</p></noscript>
 """
 
 

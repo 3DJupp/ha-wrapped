@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en" id="root">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live demo: Home Assistant Wrapped with sample data | HA Wrapped</title>
+<meta name="description" content="A Spotify-Wrapped-style year in review for your smart home. Home Assistant app: laundry loads, liters of water, kWh and doorbell rings as a story, with AI one-liners from Home Assistant's own AI.">
+<link rel="canonical" href="https://3djupp.github.io/ha-wrapped/demo.html">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HA Wrapped">
+<meta property="og:title" content="Live demo: Home Assistant Wrapped with sample data | HA Wrapped">
+<meta property="og:description" content="A Spotify-Wrapped-style year in review for your smart home. Home Assistant app: laundry loads, liters of water, kWh and doorbell rings as a story, with AI one-liners from Home Assistant's own AI.">
+<meta property="og:url" content="https://3djupp.github.io/ha-wrapped/demo.html">
+<meta property="og:image" content="https://3djupp.github.io/ha-wrapped/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Live demo: Home Assistant Wrapped with sample data | HA Wrapped">
+<meta name="twitter:description" content="A Spotify-Wrapped-style year in review for your smart home. Home Assistant app: laundry loads, liters of water, kWh and doorbell rings as a story, with AI one-liners from Home Assistant's own AI.">
+<meta name="twitter:image" content="https://3djupp.github.io/ha-wrapped/og.png">
+<meta name="theme-color" content="#0e0e12">
+<script>
+  // inside the landing page's phone frame: start dark, the frame is dark
+  if (window.self !== window.top || new URLSearchParams(location.search).has("embed"))
+    document.documentElement.classList.add("embed"),
+    document.documentElement.dataset.theme = "dark";
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='#03a9f4'/%3E%3Cstop offset='1' stop-color='#0278be'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url%28#g%29'/%3E%3Cg fill='#fff'%3E%3Crect x='13' y='30' width='7' height='17.5' rx='3.5'/%3E%3Crect x='23.5' y='20' width='7' height='27.5' rx='3.5'/%3E%3Crect x='34' y='25' width='7' height='22.5' rx='3.5'/%3E%3Crect x='44' y='18' width='7' height='29.5' rx='3.5'/%3E%3Ccircle cx='47.5' cy='10.5' r='3.2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Archivo:wdth,wght@62..125,700..900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0e0e12;
+    --bg2:#17171f;
+    --accent:#1db954;      /* default; rotated per card via .acc* */
+    --ink:#f3f1ee;
+    --dim:#8b8b97;
+    --line:#2a2a35;
+    --bar:#2f2f3b;
+    --ok:#3fcf6a;
+    --bad:#ff5a4d;
+    /* vibrant Wrapped accent rotation */
+    --acc0:#1db954; --acc1:#ff4f9a; --acc2:#4f7dff;
+    --acc3:#ffd23f; --acc4:#b15cff; --acc5:#ff7a45;
+    --acc6:#22d3ee; --acc7:#a3e635; --acc8:#ff4d5e;
+    --acc9:#e45cf0; --acc10:#8c8cff; --acc11:#f2b880;
+  }
+  :root[data-theme="light"]{
+    color-scheme:light;
+    --bg:#f4f3f7;
+    --bg2:#ffffff;
+    --accent:#138a3e;
+    --ink:#1a1a22;
+    --dim:#6b6b78;
+    --line:#e3e3ea;
+    --bar:#e7e7ef;
+    --ok:#138a3e;
+    --bad:#d6342a;
+    /* darker variants so the loud colors still read on a light ground */
+    --acc0:#138a3e; --acc1:#d81f6f; --acc2:#2d57d6;
+    --acc3:#b8860b; --acc4:#7c2fd6; --acc5:#d6521f;
+    --acc6:#0e8aa6; --acc7:#4d7c0f; --acc8:#d32f3f;
+    --acc9:#b02cbd; --acc10:#4f46c8; --acc11:#9a5b22;
+  }
+  @media (prefers-color-scheme: light){
+    :root:not([data-theme="dark"]){
+      color-scheme:light;
+      --bg:#f4f3f7;
+      --bg2:#ffffff;
+      --accent:#138a3e;
+      --ink:#1a1a22;
+      --dim:#6b6b78;
+      --line:#e3e3ea;
+      --bar:#e7e7ef;
+      --ok:#138a3e;
+      --bad:#d6342a;
+      --acc0:#138a3e; --acc1:#d81f6f; --acc2:#2d57d6;
+      --acc3:#b8860b; --acc4:#7c2fd6; --acc5:#d6521f;
+      --acc6:#0e8aa6; --acc7:#4d7c0f; --acc8:#d32f3f;
+      --acc9:#b02cbd; --acc10:#4f46c8; --acc11:#9a5b22;
+    }
+  }
+  /* per-card accent: set on each .card / .stile, cascades to children.
+     12 hues so a typical wrapped never shows the same color twice */
+  .acc0{--accent:var(--acc0)} .acc1{--accent:var(--acc1)}
+  .acc2{--accent:var(--acc2)} .acc3{--accent:var(--acc3)}
+  .acc4{--accent:var(--acc4)} .acc5{--accent:var(--acc5)}
+  .acc6{--accent:var(--acc6)} .acc7{--accent:var(--acc7)}
+  .acc8{--accent:var(--acc8)} .acc9{--accent:var(--acc9)}
+  .acc10{--accent:var(--acc10)} .acc11{--accent:var(--acc11)}
+  *{box-sizing:border-box;margin:0}
+  html{scroll-snap-type:y mandatory}
+  body{
+    background:
+      radial-gradient(1100px 700px at 50% -10%,
+        color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%)
+      var(--bg);
+    color:var(--ink);
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    transition:background-color .3s ease, color .3s ease;
+  }
+  .card{
+    min-height:100vh; min-height:100svh;
+    scroll-snap-align:start;
+    display:flex; flex-direction:column; justify-content:center;
+    max-width:480px; margin:0 auto;
+    padding:48px 24px calc(48px + env(safe-area-inset-bottom));
+    border-left:1px solid var(--line);
+    border-right:1px solid var(--line);
+    position:relative;
+    /* per-card accent wash — the Wrapped pop */
+    background:radial-gradient(820px 520px at 50% 6%,
+      color-mix(in srgb, var(--accent) 14%, transparent), transparent 62%);
+  }
+  .eyebrow{
+    font-size:11px; letter-spacing:.22em; text-transform:uppercase;
+    color:var(--dim); margin-bottom:18px;
+    overflow-wrap:anywhere;
+  }
+  .eyebrow b{color:var(--accent); font-weight:500}
+  h1,h2{
+    font-family:"Archivo",sans-serif;
+    font-variation-settings:"wdth" 70;
+    font-weight:900; line-height:.95; text-transform:uppercase;
+    overflow-wrap:break-word;
+  }
+  h1{font-size:clamp(44px,11vw,72px)}
+  h2{font-size:clamp(28px,7vw,40px); margin-bottom:28px}
+  .sub{color:var(--dim); font-size:14px; line-height:1.6; margin-top:20px}
+
+  /* signature: mechanical meter readout */
+  .odo{display:flex; gap:5px; flex-wrap:wrap; margin:6px 0 10px}
+  .odo .d{
+    background:var(--bg2);
+    border:1px solid var(--line);
+    border-bottom:3px solid var(--accent);
+    border-radius:4px;
+    min-width:.72em; padding:6px 4px 4px;
+    font-size:clamp(40px,10vw,64px); font-weight:700;
+    text-align:center; color:var(--ink);
+    overflow:hidden; height:1.35em; position:relative;
+  }
+  .odo .sep{font-size:clamp(40px,10vw,64px); font-weight:700; color:var(--dim); align-self:flex-end}
+  .odo.sm .d{font-size:clamp(28px,7.4vw,46px)}
+  .odo.sm .sep{font-size:clamp(28px,7.4vw,46px)}
+  .odo .d .reel{display:block; transform:translateY(0); transition:transform 1.6s cubic-bezier(.16,1,.3,1)}
+  .odo .d .reel span{display:block; height:1.35em; line-height:1.35em}
+  .unit{color:var(--accent); font-size:15px; letter-spacing:.14em; text-transform:uppercase}
+
+  .quip{margin-top:26px; font-size:15px; line-height:1.65; color:var(--ink)}
+  .quip::before{content:"// "; color:var(--accent)}
+  .footnote{margin-top:10px; font-size:12px; color:var(--dim); line-height:1.5}
+
+  .spark{margin-top:34px}
+  .spark svg{width:100%; height:60px; display:block}
+  /* one small label per bar, evenly spaced to line up under the bars */
+  .spark .axis{display:flex; margin-top:6px}
+  .spark .axis span{flex:1 1 0; min-width:0; text-align:center; font-size:9px;
+    letter-spacing:.02em; color:var(--dim); text-transform:uppercase;
+    overflow:hidden; white-space:nowrap}
+  .spark .cap{text-align:center; font-size:10px; letter-spacing:.18em;
+    color:var(--dim); margin-top:5px; text-transform:uppercase}
+
+  .idx{position:absolute; top:24px; right:24px; font-size:11px; color:var(--dim)}
+  .hint{position:absolute; bottom:calc(22px + env(safe-area-inset-bottom)); left:24px;
+    font-size:11px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase}
+  .outro .stamp{
+    display:inline-block; margin-top:30px; padding:10px 14px;
+    border:1px solid var(--accent); color:var(--accent);
+    font-size:12px; letter-spacing:.2em; text-transform:uppercase;
+    transform:rotate(-2deg);
+  }
+
+  /* recap card: compact grid of every stat, made for screenshots/export */
+  .summary{justify-content:flex-start}
+  .summary h1{margin-bottom:2px}
+  .summary .sgrid{
+    flex:1; display:grid; grid-template-columns:repeat(2,1fr);
+    grid-auto-rows:1fr; gap:14px; margin:26px 0;
+  }
+  .summary .stile{
+    display:flex; flex-direction:column;
+    background:var(--bg2); border:1px solid var(--line);
+    border-top:3px solid var(--accent);
+    border-radius:12px; padding:22px 20px 18px; overflow:hidden;
+  }
+  /* odd tile count: the last one spans both columns, no hole in the grid */
+  /* odd tile count: the last one spans both columns, no hole in the grid.
+     Number left, chart right, so the bars keep the width of the others */
+  .summary .stile:last-child:nth-child(odd){
+    grid-column:1 / -1; flex-direction:row; align-items:stretch; gap:14px;
+  }
+  .summary .stile:last-child:nth-child(odd) .shead{flex:1 1 0; min-width:0}
+  .summary .stile:last-child:nth-child(odd) .spark.mini{
+    flex:1 1 0; min-width:0; margin:0;
+  }
+  .summary .snum{
+    font-family:"Archivo",sans-serif; font-variation-settings:"wdth" 70;
+    font-weight:900; line-height:1; color:var(--ink);
+    font-size:clamp(30px,7.4vw,52px);
+    display:flex; align-items:baseline; gap:8px; flex-wrap:wrap;
+  }
+  .summary .sunit{
+    font-family:"IBM Plex Mono",ui-monospace,monospace;
+    font-variation-settings:normal;
+    font-size:12px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--accent); font-weight:500;
+  }
+  .summary .slabel{
+    margin-top:10px; font-size:13px; line-height:1.4; color:var(--dim);
+    text-transform:uppercase; letter-spacing:.06em;
+  }
+  /* the monthly chart grows to fill the tile: a real bar graph, not a strip */
+  .summary .spark.mini{flex:1; min-height:60px; margin:20px 0 0}
+  .summary .spark.mini svg{height:100%; min-height:60px}
+  .summary .foot{
+    text-align:center; font-size:11px; letter-spacing:.2em;
+    text-transform:uppercase; color:var(--dim);
+  }
+
+  /* fixed chrome: theme toggle + section dots */
+  .theme{
+    position:fixed; top:14px; left:14px; z-index:10;
+    width:38px; height:38px; border-radius:50%;
+    border:1px solid var(--line); background:var(--bg2); color:var(--dim);
+    font-size:16px; line-height:1; cursor:pointer;
+  }
+  .theme:hover{color:var(--accent); border-color:var(--accent)}
+  .dots{
+    position:fixed; right:22px; top:50%; transform:translateY(-50%);
+    display:none; flex-direction:column; gap:12px; z-index:10;
+  }
+  .dots button{
+    width:9px; height:9px; border-radius:50%; padding:0; cursor:pointer;
+    border:1px solid var(--dim); background:transparent;
+  }
+  .dots button.on{background:var(--accent); border-color:var(--accent)}
+
+  /* story image: button on the recap card + preview overlay */
+  .save{
+    align-self:center; margin:4px auto 0; padding:10px 18px; cursor:pointer;
+    font:inherit; font-size:12px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--accent); background:transparent;
+    border:1px solid var(--accent); border-radius:999px;
+  }
+  .save:hover{background:var(--accent); color:var(--bg)}
+  .save[disabled]{opacity:.5; cursor:wait}
+  .shot{
+    position:fixed; inset:0; z-index:20; display:none;
+    flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    padding:20px; background:rgba(0,0,0,.82);
+  }
+  .shot.open{display:flex}
+  .shot img{
+    max-height:calc(100vh - 150px); max-width:100%; border-radius:10px;
+    box-shadow:0 12px 40px rgba(0,0,0,.5);
+  }
+  .shot .bar{display:flex; gap:10px; flex-wrap:wrap; justify-content:center}
+  .shot .bar button, .shot .bar a{
+    padding:10px 18px; border-radius:999px; cursor:pointer; text-decoration:none;
+    font:inherit; font-size:12px; letter-spacing:.14em; text-transform:uppercase;
+    background:#17171f; color:#f3f1ee; border:1px solid #2a2a35;
+  }
+  .shot .bar .primary{background:#1db954; border-color:#1db954; color:#0e0e12}
+  .shot p{color:#8b8b97; font-size:12px; text-align:center; max-width:360px}
+
+  /* self-debug status panel */
+  .dbg-btn{
+    position:fixed; bottom:calc(14px + env(safe-area-inset-bottom)); right:14px; z-index:10;
+    width:38px; height:38px; border-radius:50%;
+    border:1px solid var(--line); background:var(--bg2); color:var(--dim);
+    font-size:14px; line-height:1; cursor:pointer;
+  }
+  .dbg-btn:hover{color:var(--accent); border-color:var(--accent)}
+  .dbg{
+    position:fixed; right:14px; bottom:calc(60px + env(safe-area-inset-bottom));
+    z-index:11; width:min(440px, calc(100vw - 28px));
+    max-height:70vh; overflow:auto; display:none;
+    background:var(--bg2); border:1px solid var(--line); border-radius:8px;
+    padding:18px; font-size:12px; line-height:1.8; color:var(--ink);
+    box-shadow:0 12px 40px rgba(0,0,0,.35);
+  }
+  .dbg.open{display:block}
+  .dbg h3{font:inherit; font-weight:700; letter-spacing:.2em;
+    text-transform:uppercase; color:var(--accent); margin-bottom:8px}
+  .dbg .row{display:flex; gap:8px}
+  .dbg .row span:first-child{flex:none; font-weight:700}
+  .dbg .row code{overflow-wrap:anywhere; font:inherit}
+  .dbg .ok span:first-child{color:var(--ok)}
+  .dbg .warn span:first-child{color:var(--accent)}
+  .dbg .fail span:first-child{color:var(--bad)}
+
+  /* fade-up entrance, staggered per element */
+  .card > *{opacity:0; transform:translateY(16px);
+    transition:opacity .6s ease, transform .6s ease}
+  .card > *:nth-child(2){transition-delay:.07s}
+  .card > *:nth-child(3){transition-delay:.14s}
+  .card > *:nth-child(4){transition-delay:.21s}
+  .card > *:nth-child(5){transition-delay:.28s}
+  .card > *:nth-child(6){transition-delay:.35s}
+  .card > *:nth-child(7){transition-delay:.42s}
+  .card > *:nth-child(n+8){transition-delay:.49s}
+  .card.in > *{opacity:1; transform:none}
+
+  /* desktop: a wider, larger stage instead of a lost phone column */
+  @media (min-width:760px){
+    .card{max-width:640px; padding:72px 64px}
+    h1{font-size:88px}
+    h2{font-size:50px}
+    .odo .d{font-size:78px}
+    .odo .sep{font-size:78px}
+    .odo.sm .d{font-size:54px}
+    .odo.sm .sep{font-size:54px}
+    .sub,.quip{font-size:16px}
+    .spark svg{height:74px}
+    .idx{top:32px; right:64px}
+    .hint{left:64px}
+    .dots{display:flex}
+  }
+  @media (min-width:1200px){
+    .card{max-width:720px}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .odo .d .reel{transition:none}
+    .card > *{opacity:1; transform:none; transition:none}
+    body{transition:none}
+  }
+</style>
+</head>
+<body>
+<style>
+  .get{position:fixed; top:14px; right:14px; z-index:10; padding:9px 16px;
+    border-radius:999px; background:#1db954; color:#0e0e12; text-decoration:none;
+    font:700 12px/1 "IBM Plex Mono",ui-monospace,monospace;
+    letter-spacing:.12em; text-transform:uppercase}
+  .get:hover{filter:brightness(1.1)}
+  .embed .get{display:none}
+  .embed .card{border:0}
+  .embed .theme, .embed .dbg-btn{display:none}
+</style>
+<a class="get" href="./">Get it for your Home Assistant</a>
+<noscript><p style="padding:24px">HA Wrapped is a Spotify-Wrapped-style year in
+review for Home Assistant. <a href="./">See how to install it</a>.</p></noscript>
+
+<div id="app"></div>
+<script>
+let DATA = {"year": 2025, "lang": "en", "house": "Demo Home", "theme": "auto", "i18n": {"scroll": "scroll", "trend": "trend", "jan": "Jan", "dec": "Dec", "theme": "light / dark", "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], "generated_by": "Generated by Home Assistant", "save_image": "Save story image", "save_share": "Share", "save_download": "Download", "save_close": "Close", "save_hint": "On a phone: press and hold the image to save it."}, "intro_title": "Wrapped 2025", "intro_sub": "Your home kept count. Every single second. It is not sorry.", "outro_title": "See you next year.", "outro_sub": "The sensors never sleep. Apparently neither do you.", "stats": [{"id": "sensor.water_meter_total", "headline": "Water through the pipes", "display_value": "87,412", "unit": "liters", "quip": "That's roughly 350 bathtubs. Or one very wet year.", "footnote": "Measured per wM-Bus, second by second.", "series": [6200, 5900, 7100, 6800, 7400, 8100, 9200, 8800, 7600, 7000, 6500, 6812]}, {"id": "binary_sensor.washing_machine_running", "headline": "Laundry loads", "display_value": "312", "unit": "loads", "quip": "Statistically speaking, that's a laundromat with feelings.", "footnote": "", "series": [18, 17, 22, 25, 28, 30, 31, 29, 27, 28, 28, 29]}, {"id": "cover.living_room_shutter", "headline": "Shutter travel distance", "display_value": "4,218", "unit": "meters", "quip": "If this were an elevator, it would deserve a tip.", "footnote": "", "series": [280, 290, 310, 350, 400, 420, 460, 450, 380, 330, 290, 258]}, {"id": "binary_sensor.coffee_machine_running", "headline": "Coffees brewed", "display_value": "1,047", "unit": "cups", "quip": "2.9 per day. Suspiciously correlated with the laundry loads.", "footnote": "", "series": [80, 78, 85, 90, 92, 95, 98, 96, 90, 88, 85, 70]}], "meta": {"generated_at": "2025-12-31T18:00:00+01:00", "range": ["2025-01-01T00:00:00+0100", "2025-12-31T23:59:59+0100"], "ai_copy": true, "entities": [{"id": "sensor.water_meter_total", "kind": "statistics", "status": "ok (12 months)"}, {"id": "binary_sensor.washing_machine_running", "kind": "counts", "status": "ok (312 events)"}, {"id": "cover.living_room_shutter", "kind": "counts", "status": "ok (1757 events)"}, {"id": "binary_sensor.coffee_machine_running", "kind": "counts", "status": "ok (1047 events)"}], "ai_provider": "ai_task"}, "period_label": "2025", "period": {"mode": "yearly", "labels": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]}, "demo": true};
+
+// Demo page only (docs/index.html carries `demo: true`): move the sample
+// data to the current year, so the live demo never looks a year old. Only
+// text gets rewritten (labels, quips, dates), never the stat numbers.
+if (DATA && typeof DATA === "object" && DATA.demo && DATA.year) {
+  const from = String(DATA.year), to = String(new Date().getFullYear());
+  const shift = v => typeof v === "string" ? v.split(from).join(to)
+    : Array.isArray(v) ? v.map(shift)
+    : v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, shift(x)]))
+      : v;
+  if (from !== to) { DATA = shift(DATA); DATA.year = +to; }
+}
+
+// self-debug: detect the raw, un-rendered template gracefully
+const rendered = typeof DATA === "object" && DATA && Array.isArray(DATA.stats);
+if(!rendered){
+  DATA = {year:new Date().getFullYear(), house:"HA Wrapped", stats:[],
+    intro_title:"Not rendered yet",
+    intro_sub:"This is the raw template. Run wrapped.py to fill it with " +
+      "your data: python3 wrapped.py --config config.yaml",
+    i18n:{}};
+}
+
+const I = DATA.i18n || {scroll:"scroll",trend:"trend",jan:"Jan",dec:"Dec"};
+const root = document.getElementById("root");
+root.lang = DATA.lang || "en";
+const app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"]/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// theme: config default, overridden by the user's last toggle choice
+let saved = null;
+try{ saved = localStorage.getItem("haw-theme"); }catch(e){}
+const initial = saved || DATA.theme;
+if(initial === "light" || initial === "dark") root.dataset.theme = initial;
+
+function odometer(display){
+  // display is a pre-formatted number string like "12.345,6"
+  const sm = String(display).length > 7 ? " sm" : "";
+  return `<div class="odo${sm}">` + [...display].map(ch =>
+    /[0-9]/.test(ch)
+      ? `<span class="d"><span class="reel" data-digit="${ch}">` +
+        Array.from({length:10},(_,i)=>`<span>${i}</span>`).join("") +
+        `</span></span>`
+      : `<span class="sep">${esc(ch)}</span>`
+  ).join("") + "</div>";
+}
+
+function chart(series, mini){
+  if(!series || series.filter(v => v !== 0).length < 2) return "";
+  // honest zero baseline when the data has real spread; min baseline only
+  // for near-constant series (mean temperatures) so their shape stays visible
+  const min = Math.min(...series), max = Math.max(...series);
+  const base = (min >= 0 && max && (max - min) / max > 0.35) ? 0 : min;
+  const span = (max - base) || 1;
+  const W = 300, H = 60, n = series.length, slot = W / n;
+  const peak = series.indexOf(max);
+  const bars = series.map((v,i) => {
+    const bh = 6 + ((v - base) / span) * (H - 8);
+    return `<rect x="${(i*slot+2).toFixed(1)}" y="${(H-bh).toFixed(1)}"` +
+      ` width="${(slot-4).toFixed(1)}" height="${bh.toFixed(1)}" rx="2"` +
+      ` fill="${i === peak ? "var(--accent)" : "var(--bar)"}"/>`;
+  }).join("");
+  // honest per-bar axis labels: month initials (yearly) or day numbers
+  // (monthly). On a long day-axis only every few labels are drawn so they
+  // don't collide; the first and last are always kept.
+  const periodLabels = (DATA.period && DATA.period.labels) || I.months || [];
+  const monthly = DATA.period && DATA.period.mode === "monthly";
+  const step = n > 14 ? Math.ceil(n / 8) : 1;
+  const axis = mini ? "" : `<div class="axis">` + series.map((_, i) => {
+    const show = i === 0 || i === n - 1 || i % step === 0;
+    if(!show) return "<span></span>";
+    const raw = periodLabels[i] != null ? String(periodLabels[i]) : "";
+    return `<span>${esc(monthly ? raw : raw.slice(0, 1))}</span>`;
+  }).join("") + `</div>`;
+  const cap = mini ? "" : `<div class="cap">${esc(I.trend)} · ` +
+    `${esc(DATA.period_label || String(DATA.year))}</div>`;
+  return `<div class="spark${mini ? " mini" : ""}">
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg>
+    ${axis}${cap}
+  </div>`;
+}
+
+// self-debug checks: generator metadata + payload sanity
+const checks = [];
+const check = (level, text) => checks.push({level, text});
+if(!rendered){
+  check("fail", "payload: placeholder still present — this template has " +
+    "not been rendered by wrapped.py yet");
+}else{
+  check(DATA.stats.length ? "ok" : "fail",
+    `payload: ${DATA.stats.length} stats, ${DATA.period_label || DATA.year}`);
+  if(DATA.period) check("ok", `period: ${DATA.period.mode}`);
+  const m = DATA.meta || {};
+  if(m.generated_at) check("ok", `generated: ${m.generated_at}`);
+  if(m.range) check("ok", `range: ${m.range[0]} … ${m.range[1]}`);
+  if("ai_copy" in m) check(m.ai_copy ? "ok" : "warn",
+    m.ai_copy ? "AI copy: generated" + ({ai_task:" (Home Assistant AI Task)",anthropic:" (Claude API)"}[m.ai_provider] || "")
+              : "AI copy: fallback labels");
+  (m.entities || []).forEach(e => check(
+    e.status.startsWith("ok") ? "ok" : "warn",
+    `${e.kind} ${e.id}: ${e.status}`));
+  DATA.stats.forEach(s => {
+    if(s.display_value === "?") check("warn", `${s.id}: no value`);
+    else if(!(s.series || []).some(v => v !== 0))
+      check("warn", `${s.id}: no monthly series, chart hidden`);
+  });
+}
+
+let html = `
+<button class="theme" id="theme" aria-label="${esc(I.theme || "light / dark")}">&#9680;</button>
+<button class="dbg-btn" id="dbg-btn" aria-label="status" aria-expanded="false">i</button>
+<aside class="dbg" id="dbg">
+  <h3>Status</h3>
+  ${checks.map(c => `<div class="row ${c.level}"><span>${
+    {ok:"&#10003;", warn:"!", fail:"&#10007;"}[c.level]
+  }</span><code>${esc(c.text)}</code></div>`).join("")}
+</aside>
+<nav class="dots" id="dots" aria-hidden="true"></nav>
+<section class="card acc0">
+  <div class="eyebrow"><b>${esc(DATA.house)}</b> · ${esc(DATA.period_label || String(DATA.year))}</div>
+  <h1>${esc(DATA.intro_title)}</h1>
+  <p class="sub">${esc(DATA.intro_sub)}</p>
+  <div class="hint">${esc(I.scroll)} &darr;</div>
+</section>`;
+
+// stat i gets the same accent on its own card and its recap tile; acc0
+// (the green) stays with the intro, so stats start at acc1
+const accOf = i => (i + 1) % 12;
+
+DATA.stats.forEach((s, i) => {
+  html += `
+<section class="card acc${accOf(i)}">
+  <div class="idx">${String(i+1).padStart(2,"0")}/${String(DATA.stats.length).padStart(2,"0")}</div>
+  <div class="eyebrow">${esc(s.id)}</div>
+  <h2>${esc(s.headline)}</h2>
+  ${odometer(s.display_value)}
+  <div class="unit">${esc(s.unit)}</div>
+  ${s.quip ? `<p class="quip">${esc(s.quip)}</p>` : ""}
+  ${s.footnote ? `<p class="footnote">${esc(s.footnote)}</p>` : ""}
+  ${chart(s.series)}
+</section>`;
+});
+
+if(rendered) html += `
+<section class="card summary acc1">
+  <div class="eyebrow"><b>${esc(DATA.house)}</b> · ${esc(DATA.period_label || String(DATA.year))}</div>
+  <h1>${esc(I.summary_title || "Recap")}</h1>
+  <div class="sgrid">
+    ${DATA.stats.map((s, i) => `
+    <div class="stile acc${accOf(i)}">
+      <div class="shead">
+        <div class="snum">${esc(s.display_value)}<span class="sunit">${esc(s.unit)}</span></div>
+        <div class="slabel">${esc(s.headline)}</div>
+      </div>
+      ${chart(s.series, true)}
+    </div>`).join("")}
+  </div>
+  <button class="save" id="save-story">&#8595; ${esc(I.save_image || "Save story image")}</button>
+  <div class="foot">${esc(I.generated_by || "Generated by Home Assistant")}</div>
+</section>`;
+
+if(rendered) html += `
+<section class="card outro acc2">
+  <div class="eyebrow"><b>${esc(DATA.house)}</b> · ${esc(DATA.period_label || String(DATA.year))}</div>
+  <h1>${esc(DATA.outro_title)}</h1>
+  <p class="sub">${esc(DATA.outro_sub)}</p>
+  <span class="stamp">${esc(I.generated_by || "Generated by Home Assistant")}</span>
+</section>`;
+
+app.innerHTML = html;
+
+const dbg = document.getElementById("dbg");
+const dbgBtn = document.getElementById("dbg-btn");
+dbgBtn.addEventListener("click", () => {
+  dbgBtn.setAttribute("aria-expanded", String(dbg.classList.toggle("open")));
+});
+// surface problems without being asked
+if(checks.some(c => c.level === "fail")) dbg.classList.add("open");
+
+// ---- story image ----------------------------------------------------------
+// Draws the recap as a 1080x1920 PNG (9:16, Instagram/WhatsApp story) straight
+// onto a canvas from DATA, so it needs no library and works offline. Always
+// the dark palette: it's meant to be posted, not to match the viewer's theme.
+const STORY = {w:1080, h:1920, bg:"#0e0e12", bg2:"#17171f", ink:"#f3f1ee",
+  dim:"#8b8b97", line:"#2a2a35",
+  acc:["#1db954","#ff4f9a","#4f7dff","#ffd23f","#b15cff","#ff7a45",
+       "#22d3ee","#a3e635","#ff4d5e","#e45cf0","#8c8cff","#f2b880"]};
+const HEAD = '"Archivo", "Arial Narrow", sans-serif';
+const MONO = '"IBM Plex Mono", ui-monospace, monospace';
+
+function wrapLines(ctx, text, maxW, maxLines){
+  const words = String(text || "").split(/\s+/).filter(Boolean), lines = [];
+  let cur = "";
+  for(const w of words){
+    const test = cur ? cur + " " + w : w;
+    if(ctx.measureText(test).width <= maxW || !cur){ cur = test; continue; }
+    lines.push(cur); cur = w;
+    if(lines.length === maxLines) break;
+  }
+  if(lines.length < maxLines && cur) lines.push(cur);
+  if(lines.length === maxLines && words.join(" ") !== lines.join(" ")){
+    let last = lines[maxLines - 1];
+    while(last && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+    lines[maxLines - 1] = last.trimEnd() + "…";
+  }
+  return lines;
+}
+function roundRect(ctx, x, y, w, h, r){
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function drawStory(){
+  const {w, h} = STORY, P = 80;
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = STORY.bg; ctx.fillRect(0, 0, w, h);
+  // two soft colour glows, Wrapped style
+  [[w * .95, h * .06, STORY.acc[1]], [w * .02, h * .92, STORY.acc[2]]].forEach(([x, y, col]) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, w * .75);
+    g.addColorStop(0, col + "55"); g.addColorStop(1, col + "00");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  });
+
+  // header
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = STORY.dim; ctx.font = `500 30px ${MONO}`;
+  const eyebrow = `${DATA.house || ""} · ${DATA.period_label || DATA.year || ""}`.toUpperCase();
+  ctx.fillText(wrapLines(ctx, eyebrow, w - 2 * P, 1)[0] || "", P, 150);
+  ctx.fillStyle = STORY.ink;
+  let size = 132;
+  const title = DATA.intro_title || `Wrapped ${DATA.period_label || DATA.year}`;
+  let tl;
+  do { ctx.font = `900 ${size}px ${HEAD}`; tl = wrapLines(ctx, title, w - 2 * P, 2); size -= 6; }
+  while(size > 70 && tl.some(l => ctx.measureText(l).width > w - 2 * P));
+  tl.forEach((l, i) => ctx.fillText(l, P, 280 + i * (size + 10)));
+  let top = 280 + (tl.length - 1) * (size + 10) + 70;
+
+  // stat tiles: one column for a few stats, two for more, at most 10
+  const stats = (DATA.stats || []).slice(0, 10);
+  const cols = stats.length > 4 ? 2 : 1, gap = 24;
+  const rows = Math.max(1, Math.ceil(stats.length / cols));
+  const bottom = h - 170;
+  const tw = (w - 2 * P - gap * (cols - 1)) / cols;
+  const th = Math.min(380, (bottom - top - gap * (rows - 1)) / rows);
+  stats.forEach((s, i) => {
+    const col = STORY.acc[(i + 1) % 12];
+    const span = cols === 2 && i === stats.length - 1 && stats.length % 2 === 1;
+    const x = P + (span ? 0 : (i % cols) * (tw + gap));
+    const y = top + Math.floor(i / cols) * (th + gap);
+    const ww = span ? w - 2 * P : tw, pad = 30;
+    roundRect(ctx, x, y, ww, th, 18);
+    ctx.fillStyle = STORY.bg2; ctx.fill();
+    ctx.strokeStyle = STORY.line; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = col; roundRect(ctx, x, y, 10, th, 5); ctx.fill();
+
+    // number + unit, shrunk until it fits the tile
+    const num = String(s.display_value ?? ""), unit = s.unit ? " " + s.unit : "";
+    let ns = Math.min(140, th * .36);
+    const unitFont = n => `500 ${Math.max(22, Math.round(n * .3))}px ${MONO}`;
+    for(;; ns -= 4){
+      ctx.font = `900 ${ns}px ${HEAD}`; const nw = ctx.measureText(num).width;
+      ctx.font = unitFont(ns); const uw = ctx.measureText(unit).width;
+      if(nw + uw <= ww - 2 * pad || ns <= 36) break;
+    }
+    const ny = y + pad + ns * .85;
+    ctx.font = `900 ${ns}px ${HEAD}`; ctx.fillStyle = col;
+    ctx.fillText(num, x + pad, ny);
+    const nw = ctx.measureText(num).width;
+    ctx.font = unitFont(ns); ctx.fillStyle = STORY.dim;
+    ctx.fillText(unit, x + pad + nw, ny);
+
+    // headline
+    const hs = Math.max(22, Math.min(32, th * .09));
+    ctx.font = `500 ${hs}px ${MONO}`; ctx.fillStyle = STORY.ink;
+    const hl = wrapLines(ctx, s.headline || s.label || "", ww - 2 * pad, th > 220 ? 2 : 1);
+    hl.forEach((l, j) => ctx.fillText(l, x + pad, ny + hs * 1.6 + j * hs * 1.35));
+
+    // mini bar chart along the bottom of the tile
+    const series = (s.series || []).map(v => +v || 0);
+    const max = Math.max(...series, 0);
+    const chartTop = ny + hs * 1.6 + hl.length * hs * 1.35;
+    const ch = y + th - pad - chartTop;
+    if(max > 0 && ch > 24){
+      const bw = (ww - 2 * pad) / series.length;
+      ctx.fillStyle = col;
+      series.forEach((v, j) => {
+        const bh = Math.max(3, (v / max) * ch);
+        roundRect(ctx, x + pad + j * bw + bw * .15, y + th - pad - bh, bw * .7, bh, Math.min(4, bw * .2));
+        ctx.globalAlpha = .35 + .65 * (v / max); ctx.fill(); ctx.globalAlpha = 1;
+      });
+    }
+  });
+
+  // footer
+  ctx.font = `500 26px ${MONO}`; ctx.fillStyle = STORY.dim; ctx.textAlign = "center";
+  ctx.fillText((I.generated_by || "Generated by Home Assistant").toUpperCase(), w / 2, h - 80);
+  ctx.textAlign = "left";
+  return c;
+}
+
+const shot = document.createElement("div");
+shot.className = "shot";
+shot.innerHTML = `<img alt=""><div class="bar"></div><p>${esc(I.save_hint || "On a phone: press and hold the image to save it.")}</p>`;
+document.body.append(shot);
+shot.addEventListener("click", e => { if(e.target === shot) closeShot(); });
+let shotUrl = null;
+function closeShot(){
+  shot.classList.remove("open");
+}
+
+// Build the PNG in the background once the page is idle and its fonts are in,
+// so the button only has to show it. A click before that just waits for the
+// same promise.
+let storyJob = null;
+function prepareStory(){
+  if(!storyJob) storyJob = (async () => {
+    try{ await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 4000))]); }catch(e){}
+    const canvas = drawStory();
+    return await new Promise(r => canvas.toBlob(r, "image/png"));
+  })();
+  return storyJob;
+}
+const saveBtn = document.getElementById("save-story");
+if(saveBtn){
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 800));
+  addEventListener("load", () => idle(() => prepareStory(), {timeout: 3000}));
+}
+if(saveBtn) saveBtn.addEventListener("click", async () => {
+  saveBtn.disabled = true;
+  try{
+    const blob = await prepareStory();
+    if(!blob) throw new Error("no image");
+    const name = `ha-wrapped-${String(DATA.period_label || DATA.year || "story")
+      .replace(/[^0-9A-Za-z]+/g, "-").replace(/^-|-$/g, "").toLowerCase()}.png`;
+    shotUrl = shotUrl || URL.createObjectURL(blob);
+    shot.querySelector("img").src = shotUrl;
+    const bar = shot.querySelector(".bar"); bar.innerHTML = "";
+    const file = new File([blob], name, {type: "image/png"});
+    if(navigator.canShare && navigator.canShare({files: [file]})){
+      const b = document.createElement("button");
+      b.className = "primary"; b.textContent = I.save_share || "Share";
+      b.onclick = () => navigator.share({files: [file]}).catch(() => {});
+      bar.append(b);
+    }
+    const a = document.createElement("a");
+    a.href = shotUrl; a.download = name; a.textContent = I.save_download || "Download";
+    if(!bar.children.length) a.className = "primary";
+    const x = document.createElement("button");
+    x.textContent = I.save_close || "Close"; x.onclick = closeShot;
+    bar.append(a, x);
+    shot.classList.add("open");
+  }catch(e){
+    console.error("story image failed", e);
+  }
+  saveBtn.disabled = false;
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeShot(); });
+
+document.getElementById("theme").addEventListener("click", () => {
+  const dark = root.dataset.theme === "dark" ||
+    (!root.dataset.theme && !matchMedia("(prefers-color-scheme: light)").matches);
+  const next = dark ? "light" : "dark";
+  root.dataset.theme = next;
+  try{ localStorage.setItem("haw-theme", next); }catch(e){}
+});
+
+const cards = [...document.querySelectorAll(".card")];
+
+// section dots (desktop only, via CSS)
+const dots = document.getElementById("dots");
+dots.innerHTML = cards.map((_,i) => `<button data-i="${i}" tabindex="-1"></button>`).join("");
+dots.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if(b) cards[+b.dataset.i].scrollIntoView({behavior:"smooth"});
+});
+const watcher = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if(!e.isIntersecting) return;
+    const i = cards.indexOf(e.target);
+    dots.querySelectorAll("button").forEach((b,j) => b.classList.toggle("on", j === i));
+  });
+},{threshold:.55});
+cards.forEach(c => watcher.observe(c));
+
+// fade the card in and roll the digit reels when it scrolls into view
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const io = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if(!e.isIntersecting) return;
+    e.target.classList.add("in");
+    e.target.querySelectorAll(".reel").forEach((r, j) => {
+      const d = +r.dataset.digit;
+      const go = () => r.style.transform = `translateY(${-d * 1.35}em)`;
+      reduced ? go() : setTimeout(go, 120 * j);
+    });
+    io.unobserve(e.target);
+  });
+},{threshold:.55});
+cards.forEach(c => io.observe(c));
+</script>
+</body>
+</html>
