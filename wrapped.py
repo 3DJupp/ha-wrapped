@@ -258,14 +258,25 @@ def _row_start(row) -> dt.datetime:
     return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
 
 
-def baseline_state(rows, start):
-    """Last counter reading from a period that began before `start`.
+# HA cuts days and months at its own local midnight, our window at the fixed
+# `tz_offset`. The two can be an hour or two apart (summer time).
+BOUNDARY_SLACK = dt.timedelta(hours=12)
 
-    For month/day periods HA widens the query window to whole periods, so a
-    request ending at `start` also returns the period that begins there. Its
-    reading is the *end* of that period and must not be the baseline."""
-    states = [r["state"] for r in rows
-              if r.get("state") is not None and _row_start(r) < start]
+
+def rows_between(rows, lo=None, hi=None):
+    """Statistics rows whose period begins in [lo, hi).
+
+    HA widens month/day queries to whole periods, so a request ending at
+    `hi` also returns the period that *begins* there."""
+    return [r for r in rows
+            if (lo is None or _row_start(r) >= lo - BOUNDARY_SLACK)
+            and (hi is None or _row_start(r) < hi - BOUNDARY_SLACK)]
+
+
+def baseline_state(rows, start):
+    """Last counter reading from a period that began before `start`."""
+    states = [r["state"] for r in rows_between(rows, hi=start)
+              if r.get("state") is not None]
     return states[-1] if states else None
 
 
@@ -748,7 +759,7 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
                 if value is not None:
                     baselines[eid] = value
         for s in stat_cfgs:
-            rows = result.get(s["entity_id"], [])
+            rows = rows_between(result.get(s["entity_id"], []), start, full_end)
             total, series = reduce_stat(rows, s.get("aggregate", "sum"),
                                         baselines.get(s["entity_id"]))
             if debug:
