@@ -250,6 +250,36 @@ async def list_statistic_ids(ws_url, token):
                 return msg["result"]
 
 
+def _row_start(row) -> dt.datetime:
+    """Start of a statistics row (HA sends epoch ms, older versions ISO)."""
+    value = row.get("start")
+    if isinstance(value, (int, float)):
+        return dt.datetime.fromtimestamp(value / 1000, dt.timezone.utc)
+    return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+
+# HA cuts days and months at its own local midnight, our window at the fixed
+# `tz_offset`. The two can be an hour or two apart (summer time).
+BOUNDARY_SLACK = dt.timedelta(hours=12)
+
+
+def rows_between(rows, lo=None, hi=None):
+    """Statistics rows whose period begins in [lo, hi).
+
+    HA widens month/day queries to whole periods, so a request ending at
+    `hi` also returns the period that *begins* there."""
+    return [r for r in rows
+            if (lo is None or _row_start(r) >= lo - BOUNDARY_SLACK)
+            and (hi is None or _row_start(r) < hi - BOUNDARY_SLACK)]
+
+
+def baseline_state(rows, start):
+    """Last counter reading from a period that began before `start`."""
+    states = [r["state"] for r in rows_between(rows, hi=start)
+              if r.get("state") is not None]
+    return states[-1] if states else None
+
+
 def reduce_stat(rows, aggregate, baseline=None):
     """Collapse monthly statistic rows into (total, monthly_series).
 
@@ -298,6 +328,14 @@ def reduce_stat(rows, aggregate, baseline=None):
         # coffee machine's total brew count, state_class: total_increasing)
         # rather than a recorder-tracked 'sum': the period total is the
         # last reading minus the first, not the sum of the readings.
+        if baseline is None:
+            # no earlier period (new sensor): HA's 'change' says what the
+            # counter did within the first one. Ignore it if it can't be
+            # true (bigger than the reading itself: a recorder glitch).
+            state, change = rows[0].get("state"), rows[0].get("change")
+            if (state is not None and change is not None
+                    and 0 <= change <= state):
+                baseline = state - change
         series, prev = [], baseline
         for r in rows:
             s = r.get("state")
@@ -421,7 +459,15 @@ def copy_prompt(stats, period_label, language="en",
         "plain words, no cringe, no emojis, no exclamation-mark spam, no "
         "em dashes or en dashes (use commas, periods or parentheses), and "
         "skip filler like 'dive in', 'unleash', 'elevate' or 'in a world "
-        "where'.\n\n"
+        "where'.\n"
+        "Accuracy beats punchlines. The only numbers you may state are the "
+        "values given below. Do not compare them with real-world sizes or "
+        "distances (mountains, sports fields, marathons and so on), do not "
+        "convert units, and do not work out totals, ratios, rates or "
+        "frequencies such as 'one every other day'. A sensor may have "
+        "recorded only part of the period, so never assume a value covers "
+        "all of it. Do not invent causes or events that are not in the "
+        "data.\n\n"
         f"Here are the stats for this period as JSON:\n"
         f"{json.dumps(facts, ensure_ascii=False)}\n\n"
         "Respond ONLY with a JSON object, no markdown fences:\n"
@@ -431,7 +477,7 @@ def copy_prompt(stats, period_label, language="en",
         '  "cards": { "<id>": {"headline": "...", "quip": "..."} }\n'
         "}\n"
         "headline = short title (max 6 words, without the number), "
-        "quip = one deadpan line putting the number into perspective."
+        "quip = one deadpan line reacting to the number, with no new figures."
     )
 
 
@@ -709,12 +755,11 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
                 log(f"  ! baseline for delta stats failed: {e}")
                 pre = {}
             for eid in delta_ids:
-                states = [r["state"] for r in pre.get(eid, [])
-                          if r.get("state") is not None]
-                if states:
-                    baselines[eid] = states[-1]
+                value = baseline_state(pre.get(eid, []), start)
+                if value is not None:
+                    baselines[eid] = value
         for s in stat_cfgs:
-            rows = result.get(s["entity_id"], [])
+            rows = rows_between(result.get(s["entity_id"], []), start, full_end)
             total, series = reduce_stat(rows, s.get("aggregate", "sum"),
                                         baselines.get(s["entity_id"]))
             if debug:

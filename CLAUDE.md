@@ -90,7 +90,11 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
     — don't use `sum` for those, it adds the raw readings together).
     `delta` fetches one extra period before `start` as a baseline (each
     row's `state` is the reading at the *end* of its period), otherwise
-    the first month/day would be lost.
+    the first month/day would be lost. HA widens month/day queries to whole
+    periods, so a query also returns the period beginning at its end:
+    `rows_between()` trims the main result and the baseline, with 12h slack
+    because `tz_offset` is fixed while HA follows summer time. With no
+    earlier row, the first row's `change` gives the baseline if plausible.
   - `counts:` entries -> REST `/api/history/period` with
     `minimal_response&no_attributes`; counts transitions INTO `to_state`.
     `entity_id` may be a list — counts and the per-period series are

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.17
+
+- **Fixed: *Counter difference* still missed the first month** (or day, for a
+  monthly wrapped). Home Assistant also returns the first period when asked
+  for the time before it, and that reading was used as the starting point.
+- **Fixed: a finished month or year also counted the first day or month
+  after it**, for every calculation.
+- A sensor that only began recording during the period now counts its first
+  month or day too.
+- The AI copy may no longer make up comparisons or do its own maths.
+
 ## 1.0.16
 
 - **Settings page rebuilt to look and work like Home Assistant's own.**
