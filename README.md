@@ -13,7 +13,8 @@ share, and optional AI one-liners in your language.
 
 <img width="380" alt="HA Wrapped demo" src="docs/wrapped.gif" />
 
-**[▶ Live demo](https://3djupp.github.io/ha-wrapped/)** with sample data, no install.
+**[▶ Live demo](https://3djupp.github.io/ha-wrapped/)** with sample data, no install. ·
+**[💬 Forum thread](https://community.home-assistant.io/t/ha-wrapped-your-smart-home-year-in-review-as-a-home-assistant-app/1037557)** for questions and ideas.
 
 - **Runs as a Home Assistant app**: config UI with entity pickers, page in
   the sidebar, no access token.
@@ -69,6 +70,11 @@ Assistant's settings, in light or dark and in seven languages.
   *Counter, difference* for lifetime counters that never reset.
 - **Events** count how often an entity turned into a state (`on` by
   default). Several entities add up, for example all shutters as one.
+- **Events only go back as far as your recorder does.** They are counted
+  from history, and Home Assistant keeps 10 days by default
+  (`purge_keep_days`). For a month or a year, either keep history that
+  long or use a counter with long-term statistics and add it under
+  **Totals**.
 - **More options** per entry: *Multiply by* turns counts into fun numbers
   (shutter runs × window height = meters travelled), plus decimal places
   and small print.
@@ -257,8 +263,10 @@ other or the yearly file.
   printer), covers, doorbells, scene/`input_boolean` activations.
 - `scale` is where the fun lives: cycles × meters, brews × cups,
   liters → bathtubs.
-- A full year of history for a `counts` entity can take a moment on
-  large recorder databases. Long-term `statistics` queries are fast.
+- `counts` only see what the recorder still has (10 days by default, see
+  `purge_keep_days`). Long-term `statistics` are kept and fast to query,
+  so prefer them for anything covering a month or a year. A long history
+  query can take a moment on large recorder databases.
 - Multiple shutters/covers: either list all their entities under one
   `counts:` entry (see `config.example.yaml`), or — if you'd rather do the
   math in Home Assistant — add a [template
@@ -273,6 +281,14 @@ other or the yearly file.
 - Python 3.10+, `websockets`, `pyyaml`, `requests`
 - Optional, for the generated copy: an AI Task entity in Home Assistant
   (2025.8+, any AI integration) or an Anthropic API key
+
+## Feedback and support
+
+Questions, ideas or your best stat? Post in the
+[forum thread](https://community.home-assistant.io/t/ha-wrapped-your-smart-home-year-in-review-as-a-home-assistant-app/1037557).
+Bugs go to [GitHub issues](https://github.com/3DJupp/ha-wrapped/issues).
+If HA Wrapped made you smile, you can
+[buy me a coffee](https://buymeacoffee.com/3djupp).
 
 ## License
 
