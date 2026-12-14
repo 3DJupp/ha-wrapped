@@ -410,6 +410,466 @@ def fetch_count(ha_url, token, entity_ids, to_state, start, end,
     return count, series
 
 
+# ------------------------------------------------------------ updates
+#
+# "How many updates did this home install?" Home Assistant has no update
+# log, so the events are pieced together from up to three sources and then
+# de-duplicated by (what, new version):
+#   ledger   -> the app's own version log (`update_ledger_tick()`, run by
+#               server.py every few minutes). The only source that reaches
+#               back a full year on a default install. CLI runs can point
+#               `updates: ledger:` at a file kept the same way.
+#   recorder -> `installed_version` changes of update.* entities in the
+#               state history. Default recorder keeps 10 days, so this mostly
+#               fills the last days before the ledger existed.
+#   backups  -> app and Core versions stored in every backup. Daily
+#               automatic backups show which versions changed from one day
+#               to the next. Only pairs of backups at most
+#               UPDATE_BACKUP_MAX_GAP apart count, a version jump across a
+#               long gap would be one fake update on a random date.
+# Groups: Home Assistant Core, OS, Supervisor, apps (add-ons), HACS, and
+# everything else (device firmware, other integrations).
+
+UPDATE_GROUPS = ("core", "os", "supervisor", "apps", "hacs", "devices")
+UPDATE_HACS_PLATFORMS = {"hacs", "marketplace"}  # HACS shows up under both
+UPDATE_BACKUP_MAX_GAP = dt.timedelta(days=7)
+
+UPDATE_I18N = {
+    "en": {"label": "Updates installed", "unit": "updates",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "Apps", "hacs": "HACS", "devices": "Devices",
+           "g_label": {"core": "Home Assistant Core updates",
+                       "os": "Operating system updates",
+                       "supervisor": "Supervisor updates",
+                       "apps": "App updates", "hacs": "HACS updates",
+                       "devices": "Device and integration updates"},
+           "top": "Most often: {name} ({n}x).",
+           "since": "Recorded since {date}."},
+    "de": {"label": "Installierte Updates", "unit": "Updates",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "Apps", "hacs": "HACS", "devices": "Geräte",
+           "g_label": {"core": "Home Assistant Core Updates",
+                       "os": "Betriebssystem-Updates",
+                       "supervisor": "Supervisor-Updates",
+                       "apps": "App-Updates", "hacs": "HACS-Updates",
+                       "devices": "Geräte- und Integrations-Updates"},
+           "top": "Am häufigsten: {name} ({n}x).",
+           "since": "Erfasst seit {date}."},
+    "fr": {"label": "Mises à jour installées", "unit": "mises à jour",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "Applis", "hacs": "HACS", "devices": "Appareils",
+           "g_label": {"core": "Mises à jour de Home Assistant Core",
+                       "os": "Mises à jour du système",
+                       "supervisor": "Mises à jour du Supervisor",
+                       "apps": "Mises à jour des applis",
+                       "hacs": "Mises à jour HACS",
+                       "devices": "Mises à jour d'appareils et d'intégrations"},
+           "top": "Le plus souvent : {name} ({n}x).",
+           "since": "Enregistré depuis le {date}."},
+    "es": {"label": "Actualizaciones instaladas", "unit": "actualizaciones",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "Apps", "hacs": "HACS", "devices": "Dispositivos",
+           "g_label": {"core": "Actualizaciones de Home Assistant Core",
+                       "os": "Actualizaciones del sistema",
+                       "supervisor": "Actualizaciones del Supervisor",
+                       "apps": "Actualizaciones de apps",
+                       "hacs": "Actualizaciones de HACS",
+                       "devices": "Actualizaciones de dispositivos e integraciones"},
+           "top": "La que más: {name} ({n}x).",
+           "since": "Registrado desde el {date}."},
+    "it": {"label": "Aggiornamenti installati", "unit": "aggiornamenti",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "App", "hacs": "HACS", "devices": "Dispositivi",
+           "g_label": {"core": "Aggiornamenti di Home Assistant Core",
+                       "os": "Aggiornamenti del sistema",
+                       "supervisor": "Aggiornamenti del Supervisor",
+                       "apps": "Aggiornamenti delle app",
+                       "hacs": "Aggiornamenti HACS",
+                       "devices": "Aggiornamenti di dispositivi e integrazioni"},
+           "top": "Il più frequente: {name} ({n}x).",
+           "since": "Registrato dal {date}."},
+    "nl": {"label": "Geïnstalleerde updates", "unit": "updates",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "Apps", "hacs": "HACS", "devices": "Apparaten",
+           "g_label": {"core": "Home Assistant Core-updates",
+                       "os": "Besturingssysteem-updates",
+                       "supervisor": "Supervisor-updates",
+                       "apps": "App-updates", "hacs": "HACS-updates",
+                       "devices": "Updates van apparaten en integraties"},
+           "top": "Vaakst: {name} ({n}x).",
+           "since": "Bijgehouden sinds {date}."},
+    "pt": {"label": "Atualizações instaladas", "unit": "atualizações",
+           "core": "Core", "os": "OS", "supervisor": "Supervisor",
+           "apps": "Apps", "hacs": "HACS", "devices": "Dispositivos",
+           "g_label": {"core": "Atualizações do Home Assistant Core",
+                       "os": "Atualizações do sistema",
+                       "supervisor": "Atualizações do Supervisor",
+                       "apps": "Atualizações de apps",
+                       "hacs": "Atualizações do HACS",
+                       "devices": "Atualizações de dispositivos e integrações"},
+           "top": "Mais vezes: {name} ({n}x).",
+           "since": "Registado desde {date}."},
+}
+
+
+def updates_cfg(cfg: dict) -> dict:
+    """Normalise the `updates:` config entry (bool or mapping) to a dict.
+
+    Off unless set: `updates: true` or `updates: {enabled: true, ...}`."""
+    u = cfg.get("updates")
+    if isinstance(u, bool):
+        u = {"enabled": u}
+    if not isinstance(u, dict):
+        return {"enabled": False}
+    u = dict(u)
+    en = u.get("enabled", True)
+    u["enabled"] = en is True or str(en).lower() in ("true", "1", "yes", "on")
+    sp = u.get("split", False)
+    u["split"] = sp is True or str(sp).lower() in ("true", "1", "yes", "on")
+    return u
+
+
+def classify_update(entity_id, attrs, reg=None):
+    """(key, group, name) for one update.* entity.
+
+    `reg` is the entity registry entry (platform, unique_id) when we have
+    it. Supervisor entities get stable keys (`core`, `os`, `supervisor`,
+    `app:<slug>`) so the ledger, the recorder and the backups all name the
+    same thing the same way, whatever the user renamed the entity to."""
+    attrs = attrs or {}
+    reg = reg or {}
+    platform = reg.get("platform") or ""
+    uid = reg.get("unique_id") or ""
+    title = str(attrs.get("title") or "").strip()
+    pic = str(attrs.get("entity_picture") or "")
+    name = (title if title and title != "None" else None) \
+        or attrs.get("friendly_name") or entity_id
+
+    if pic.startswith("/api/hassio/addons/"):
+        slug = pic.split("/")[4] if len(pic.split("/")) > 4 else entity_id
+        return f"app:{slug}", "apps", name
+    if platform == "hassio" or title.startswith("Home Assistant "):
+        if uid == "home_assistant_core_version_latest" or title == "Home Assistant Core":
+            return "core", "core", "Home Assistant Core"
+        if uid == "home_assistant_os_version_latest" or title == "Home Assistant Operating System":
+            return "os", "os", "Home Assistant OS"
+        if uid == "home_assistant_supervisor_version_latest" or title == "Home Assistant Supervisor":
+            return "supervisor", "supervisor", "Home Assistant Supervisor"
+        if platform == "hassio" and uid.endswith("_version_latest"):
+            return f"app:{uid[:-len('_version_latest')]}", "apps", name
+    if platform in UPDATE_HACS_PLATFORMS:
+        return entity_id, "hacs", name
+    return entity_id, "devices", name
+
+
+async def _ws_call(ws_url, token, msg_type, **payload):
+    """One authenticated WebSocket command, returns its result."""
+    async with websockets.connect(ws_url, max_size=64 * 1024 * 1024) as ws:
+        await ws.recv()  # auth_required
+        await ws.send(json.dumps({"type": "auth", "access_token": token}))
+        auth = json.loads(await ws.recv())
+        if auth.get("type") != "auth_ok":
+            raise RuntimeError(f"WebSocket auth failed: {auth}")
+        await ws.send(json.dumps({"id": 1, "type": msg_type, **payload}))
+        while True:
+            msg = json.loads(await ws.recv())
+            if msg.get("id") == 1 and msg.get("type") == "result":
+                if not msg.get("success"):
+                    raise RuntimeError(f"{msg_type} failed: {msg.get('error')}")
+                return msg["result"]
+
+
+def fetch_update_inventory(ha_url, token, ws_url=None):
+    """Every update.* entity right now: {entity_id: {key, group, name,
+    version}}. The registry (for platform/unique_id) is best-effort."""
+    r = requests.get(f"{ha_url.rstrip('/')}/api/states",
+                     headers={"Authorization": f"Bearer {token}"}, timeout=60)
+    r.raise_for_status()
+    reg = {}
+    if ws_url:
+        try:
+            for e in asyncio.run(_ws_call(ws_url, token,
+                                          "config/entity_registry/list")):
+                if str(e.get("entity_id", "")).startswith("update."):
+                    reg[e["entity_id"]] = e
+        except Exception:  # noqa: BLE001 -- titles/pictures still work
+            pass
+    inv = {}
+    for st in r.json():
+        eid = st.get("entity_id", "")
+        if not eid.startswith("update."):
+            continue
+        attrs = st.get("attributes") or {}
+        key, group, name = classify_update(eid, attrs, reg.get(eid))
+        inv[eid] = {"key": key, "group": group, "name": name,
+                    "version": attrs.get("installed_version")}
+    return inv
+
+
+def _vnorm(v) -> str:
+    s = str(v or "").strip()
+    return s[1:] if s[:1] in ("v", "V") and s[1:2].isdigit() else s
+
+
+def update_ledger_tick(path, ha_url, token, ws_url=None, now=None):
+    """Record installed_version changes of all update.* entities in `path`.
+
+    Meant to run every few minutes (the app's scheduler does). The first run
+    only stores the versions it finds; every later run appends one event per
+    version that changed since. Returns the number of new events."""
+    path = Path(path)
+    now = now or dt.datetime.now(dt.timezone.utc)
+    try:
+        ledger = json.loads(path.read_text())
+    except (OSError, ValueError):
+        ledger = {}
+    versions = ledger.setdefault("versions", {})
+    events = ledger.setdefault("events", [])
+    ledger.setdefault("since", now.isoformat(timespec="seconds"))
+    new = 0
+    for eid, item in fetch_update_inventory(ha_url, token, ws_url).items():
+        v = item["version"]
+        if v in (None, "", "unknown", "unavailable"):
+            continue  # offline device: keep its last known version
+        prev = versions.get(item["key"], {}).get("v")
+        if prev is not None and _vnorm(prev) != _vnorm(v):
+            events.append({"ts": now.isoformat(timespec="seconds"),
+                           "key": item["key"], "group": item["group"],
+                           "name": item["name"], "from": prev, "to": v,
+                           "src": "ledger"})
+            new += 1
+        versions[item["key"]] = {"v": v, "name": item["name"],
+                                 "group": item["group"], "entity_id": eid}
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(ledger, ensure_ascii=False))
+    tmp.replace(path)
+    return new
+
+
+def _parse_ts(s):
+    try:
+        t = dt.datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def update_events_from_ledger(path):
+    """(events, since) from a ledger file; ([], None) when there is none."""
+    try:
+        ledger = json.loads(Path(path).read_text())
+    except (OSError, ValueError, TypeError):
+        return [], None
+    events = []
+    for e in ledger.get("events", []):
+        ts = _parse_ts(e.get("ts"))
+        if ts:
+            events.append({**e, "ts": ts, "src": "ledger"})
+    return events, _parse_ts(ledger.get("since"))
+
+
+def update_events_from_history(ha_url, token, inventory, start, end):
+    """(events, since) from installed_version changes in the recorder."""
+    if not inventory:
+        return [], None
+    url = (f"{ha_url.rstrip('/')}/api/history/period/"
+           + quote(iso(start), safe=""))
+    r = requests.get(url, headers={"Authorization": f"Bearer {token}"},
+                     params={"filter_entity_id": ",".join(sorted(inventory)),
+                             "end_time": iso(end),
+                             "significant_changes_only": "0"},
+                     timeout=300)
+    r.raise_for_status()
+    events, since = [], None
+    for history in r.json():
+        if not history:
+            continue
+        eid = history[0].get("entity_id")
+        item = inventory.get(eid)
+        if not item:
+            continue
+        prev = None
+        for i, st in enumerate(history):
+            ts = _parse_ts(st.get("last_updated") or st.get("last_changed"))
+            if i == 0 and ts and (since is None or ts < since):
+                since = ts
+            v = (st.get("attributes") or {}).get("installed_version")
+            if v in (None, "", "unknown", "unavailable"):
+                continue
+            if prev is not None and _vnorm(prev) != _vnorm(v) and ts:
+                events.append({"ts": ts, "key": item["key"],
+                               "group": item["group"], "name": item["name"],
+                               "from": prev, "to": v, "src": "recorder"})
+            prev = v
+    return events, since
+
+
+def update_events_from_backups(ws_url, token, start, end):
+    """(events, since) from the app and Core versions stored in backups."""
+    info = asyncio.run(_ws_call(ws_url, token, "backup/info"))
+    backups = []
+    for b in info.get("backups", []):
+        ts = _parse_ts(b.get("date"))
+        if ts:
+            backups.append((ts, b))
+    backups.sort(key=lambda x: x[0])
+    known = {}        # key -> (version, ts of the backup it came from)
+    events, chain_start, last_ts = [], None, None
+    for ts, b in backups:
+        if last_ts is None or ts - last_ts > UPDATE_BACKUP_MAX_GAP:
+            chain_start = ts
+        last_ts = ts
+        found = [(f"app:{a.get('slug')}", "apps", a.get("name") or a.get("slug"),
+                  a.get("version")) for a in b.get("addons") or [] if a.get("slug")]
+        if b.get("homeassistant_version"):
+            found.append(("core", "core", "Home Assistant Core",
+                          b["homeassistant_version"]))
+        for key, group, name, v in found:
+            if not v:
+                continue
+            old = known.get(key)
+            if (old and _vnorm(old[0]) != _vnorm(v)
+                    and ts - old[1] <= UPDATE_BACKUP_MAX_GAP
+                    and start <= ts < end):
+                events.append({"ts": ts, "key": key, "group": group,
+                               "name": name, "from": old[0], "to": v,
+                               "src": "backups"})
+            known[key] = (v, ts)
+    # coverage: the latest unbroken run of backups (a gap restarts it)
+    since = chain_start if last_ts and end - last_ts <= UPDATE_BACKUP_MAX_GAP else None
+    return events, since
+
+
+def merge_update_events(*lists):
+    """One event per (key, new version), the earliest sighting wins.
+
+    The ledger notices an update within minutes, the recorder to the
+    second, a backup only the next morning -- so earliest = most exact."""
+    best = {}
+    for lst in lists:
+        for e in lst:
+            k = (e["key"], _vnorm(e["to"]))
+            if k not in best or e["ts"] < best[k]["ts"]:
+                best[k] = e
+    return sorted(best.values(), key=lambda e: e["ts"])
+
+
+def collect_update_events(cfg, ucfg, ha_url, token, ws_url, start, end, log=print):
+    """Gather update events from every source that answers.
+
+    Returns (events within [start, end), since, sources-used)."""
+    lists, sinces, used = [], [], []
+    ledger_path = ucfg.get("ledger") or cfg.get("_update_ledger")
+    if ledger_path:
+        ev, since = update_events_from_ledger(ledger_path)
+        if since:
+            lists.append(ev)
+            sinces.append(since)
+            used.append(f"ledger ({len(ev)})")
+    try:
+        inventory = fetch_update_inventory(ha_url, token, ws_url)
+        log(f"  [ OK ] {len(inventory)} update entities")
+    except Exception as e:  # noqa: BLE001
+        log(f"  ! update entities: {e}")
+        inventory = {}
+    try:
+        ev, since = update_events_from_history(ha_url, token, inventory, start, end)
+        if since:
+            lists.append(ev)
+            sinces.append(since)
+            used.append(f"recorder ({len(ev)})")
+        else:
+            log("  [WARN] recorder holds no history for update entities")
+    except Exception as e:  # noqa: BLE001
+        log(f"  ! recorder history for updates: {e}")
+    if ucfg.get("backups", True) and ws_url:
+        try:
+            ev, since = update_events_from_backups(ws_url, token, start, end)
+            if since:
+                lists.append(ev)
+                sinces.append(since)
+                used.append(f"backups ({len(ev)})")
+        except Exception as e:  # noqa: BLE001
+            log(f"  ! backups for updates: {e}")
+    events = [e for e in merge_update_events(*lists) if start <= e["ts"] < end]
+    since = min(sinces) if sinces else None
+    return events, since, used
+
+
+def build_update_stats(events, since, ucfg, *, start, lang, nfmt, mode,
+                       n_periods):
+    """Turn update events into stat dicts (total card + optional per group)."""
+    tr = UPDATE_I18N.get(lang, UPDATE_I18N["en"])
+    tz = start.tzinfo
+
+    def series_of(evs):
+        series = [0] * n_periods
+        for e in evs:
+            t = e["ts"].astimezone(tz)
+            idx = (t.day if mode == "monthly" else t.month) - 1
+            if 0 <= idx < n_periods:
+                series[idx] += 1
+        return series
+
+    def top_of(evs):
+        counts = {}
+        for e in evs:
+            name, n = counts.get(e["key"], (e["name"], 0))
+            counts[e["key"]] = (name, n + 1)
+        if not counts:
+            return None
+        name, n = max(counts.values(), key=lambda x: x[1])
+        return (name, n) if n > 1 else None
+
+    since_note = ""
+    if since and since > start + dt.timedelta(days=2):
+        d = since.astimezone(tz)
+        since_note = tr["since"].format(date=f"{d.day}.{d.month}.{d.year}"
+                                        if lang in ("de", "nl") else d.date().isoformat())
+
+    by_group = {g: [e for e in events if e.get("group") == g] for g in UPDATE_GROUPS}
+    parts = [f"{tr[g]} {len(by_group[g])}" for g in UPDATE_GROUPS if by_group[g]]
+    top = top_of(events)
+    foot = ", ".join(parts) + "." if parts else ""
+    if top:
+        foot += " " + tr["top"].format(name=top[0], n=top[1])
+    if since_note:
+        foot += " " + since_note
+    details = {"by_group": {g: len(v) for g, v in by_group.items() if v}}
+    if top:
+        details["most_updated"] = {"name": top[0], "times": top[1]}
+
+    n = len(events)
+    stats = [{
+        "id": "update.*",
+        "label": ucfg.get("label") or tr["label"],
+        "unit": ucfg.get("unit") or tr["unit"],
+        "value": n, "decimals": 0,
+        "display_value": fmt(n, 0, nfmt),
+        "series": series_of(events),
+        "footnote": (ucfg.get("footnote") or foot).strip(),
+        "details": details,
+    }]
+    if ucfg.get("split"):
+        for g in UPDATE_GROUPS:
+            evs = by_group[g]
+            if not evs:
+                continue
+            gt = top_of(evs)
+            stats.append({
+                "id": f"update.*/{g}",
+                "label": tr["g_label"][g],
+                "unit": ucfg.get("unit") or tr["unit"],
+                "value": len(evs), "decimals": 0,
+                "display_value": fmt(len(evs), 0, nfmt),
+                "series": series_of(evs),
+                "footnote": tr["top"].format(name=gt[0], n=gt[1]) if gt else "",
+                "details": ({"most_updated": {"name": gt[0], "times": gt[1]}}
+                            if gt else {}),
+            })
+    return stats
+
+
 # --------------------------------------------------------------- AI copy
 #
 # Two ways to get the witty one-liners, picked by `ai_provider`:
@@ -438,7 +898,8 @@ def copy_prompt(stats, period_label, language="en",
     facts = [
         {"id": s["id"], "label": s["label"],
          "value": fmt(s["value"], s.get("decimals", 0), "plain_dot"),
-         "unit": s.get("unit", "")}
+         "unit": s.get("unit", ""),
+         **({"details": s["details"]} if s.get("details") else {})}
         for s in stats
     ]
     span = "a single month" if period_kind == "monthly" else "a full year"
@@ -468,6 +929,9 @@ def copy_prompt(stats, period_label, language="en",
         "recorded only part of the period, so never assume a value covers "
         "all of it. Do not invent causes or events that are not in the "
         "data.\n\n"
+        "Some stats carry `details` (a breakdown, the most updated thing "
+        "and so on). Use them for colour if they help, the same rules "
+        "apply: only state numbers that appear there.\n\n"
         f"Here are the stats for this period as JSON:\n"
         f"{json.dumps(facts, ensure_ascii=False)}\n\n"
         "Respond ONLY with a JSON object, no markdown fences:\n"
@@ -711,10 +1175,12 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
     # --- preflight: report what is configured before touching the network
     n_stats = len(cfg.get("statistics", []))
     n_counts = len(cfg.get("counts", []))
+    ucfg = updates_cfg(cfg)
     period_id = f"{year}-{month:02d}" if mode == "monthly" else str(year)
     log(f"HA Wrapped {period_id}: {iso(start)} .. {iso(end)}")
-    log(f"  [ OK ] config: {n_stats} statistics, {n_counts} counts")
-    if n_stats + n_counts == 0:
+    log(f"  [ OK ] config: {n_stats} statistics, {n_counts} counts"
+        + (", updates" if ucfg["enabled"] else ""))
+    if n_stats + n_counts == 0 and not ucfg["enabled"]:
         raise ValueError("no 'statistics:' or 'counts:' entries configured.")
     log(f"  [ OK ] {ha_url}: {check_api(ha_url, token)}")
     provider = resolve_ai_provider(cfg, api_key, ha_url, token)
@@ -833,6 +1299,31 @@ def collect_and_render(cfg, *, ha_url, token, ws_url, output=None,
             "footnote": c.get("footnote", ""),
         })
         log(f"  {label}: {n} events")
+
+    # --- installed updates (Core, OS, Supervisor, apps, HACS, devices)
+    if ucfg["enabled"]:
+        log("Collecting installed updates ...")
+        events, since, used = collect_update_events(
+            cfg, ucfg, ha_url, token, ws_url, start, end, log=log)
+        if not used:
+            log("  ! no source for update history (no ledger, recorder or "
+                "backups)")
+            entity_status.append({"id": "updates", "kind": "updates",
+                                  "status": "no data"})
+        else:
+            ustats = build_update_stats(events, since, ucfg, start=start,
+                                        lang=lang, nfmt=nfmt, mode=mode,
+                                        n_periods=n_periods)
+            stats_out.extend(ustats)
+            entity_status.append({"id": "updates", "kind": "updates",
+                                  "status": f"ok ({len(events)} updates; "
+                                            + ", ".join(used) + ")"})
+            log(f"  {ustats[0]['label']}: {len(events)} "
+                f"(sources: {', '.join(used)})")
+            if debug:
+                for e in events:
+                    log(f"    [debug] {e['ts'].isoformat()} {e['key']} "
+                        f"{e['from']} -> {e['to']} ({e['src']})")
 
     if not stats_out:
         raise ValueError("No stats collected, nothing to render.")

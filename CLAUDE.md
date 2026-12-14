@@ -102,6 +102,22 @@ says "app", while code, manifest keys and HA APIs keep their add-on names
     `fetch_count()` buckets by day-of-month (monthly) or month (yearly),
     in the wrapped's own offset (HA returns UTC). The first history row is
     the state at `start` (a baseline), not a counted transition.
+- `updates:` (bool or `{enabled, split, backups, label, unit, ledger}`,
+  normalised by `updates_cfg()`) -> an "Updates installed" stat (id
+  `update.*`, plus `update.*/<group>` with `split`). HA keeps no update
+  log, so `collect_update_events()` merges three sources, de-duplicated by
+  (key, new version), earliest sighting wins: the ledger file
+  (`update_ledger_tick()`, which server.py's `track_updates()` runs every
+  scheduler tick into `/data/update_ledger.json` and hands to the engine
+  as `cfg["_update_ledger"]`), `installed_version` changes in the recorder
+  history, and app/Core versions in `backup/info` (only backups at most
+  `UPDATE_BACKUP_MAX_GAP` apart are compared). `classify_update()` gives
+  stable keys (`core`/`os`/`supervisor`/`app:<slug>`, else the entity id)
+  and groups (`UPDATE_GROUPS`; HACS = registry platform `hacs` or
+  `marketplace`). The footnote (split, most updated, "recorded since" when
+  the data starts after the period) is localised in `UPDATE_I18N`. Stats
+  may carry an optional `details` dict, passed to the AI copy as extra
+  facts.
 - Payload contract for the template: see `payload = {...}` in `main()`.
   Each stat: `id, label, unit, value, decimals, display_value,
   series[n_periods], headline, quip, footnote`. `decimals` is the raw

@@ -35,6 +35,11 @@ OUTPUT_DIR = DATA / "output"
 OUTPUT_HTML = OUTPUT_DIR / "ha_wrapped.html"
 SHARE_DIR = Path("/share/ha-wrapped")
 AUTO_STATE = DATA / "auto_state.json"
+# The app's own log of installed versions of every update.* entity, written by
+# the scheduler (see track_updates). Home Assistant keeps no update history,
+# and the recorder usually only holds 10 days, so this is what lets the
+# "Updates installed" stat cover a whole year.
+UPDATE_LEDGER = DATA / "update_ledger.json"
 PORT = int(os.environ.get("INGRESS_PORT", "8099"))
 
 SUPERVISOR_CORE = "http://supervisor/core"
@@ -90,6 +95,7 @@ DEFAULT_CONFIG = {
     "notify_message": "",
     "statistics": [],
     "counts": [],
+    "updates": {"enabled": False, "split": False},
 }
 
 
@@ -337,6 +343,7 @@ def generate_now(overrides: dict | None = None, log=print) -> dict:
     if cfg.get("period") == "monthly" and not _opt_int(cfg.get("month")):
         cfg["month"] = _last_mo.month
 
+    cfg["_update_ledger"] = str(UPDATE_LEDGER)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     try:
         with RUN_LOCK:
@@ -574,6 +581,7 @@ def _run_one(base_cfg: dict, *, period: str, year: int, month: int | None) -> st
     cfg["period"] = period
     cfg["year"] = year
     cfg["month"] = month
+    cfg["_update_ledger"] = str(UPDATE_LEDGER)
     if period == "monthly":
         fname = f"ha_wrapped_{year}-{month:02d}.html"
         names = ["ha_wrapped.html", "monthly.html", fname]
@@ -674,6 +682,20 @@ def repush_sensor() -> None:
                              record=False, when=last["at"])
 
 
+def track_updates() -> None:
+    """Note any update.* entity whose installed version changed since the
+    last tick (see UPDATE_LEDGER). Runs whether or not the stat is switched
+    on, so the history is already there on the day someone turns it on.
+    Skipped quietly with an engine that does not know about updates yet."""
+    tick = getattr(wrapped, "update_ledger_tick", None)
+    if tick is None:
+        return
+    DATA.mkdir(parents=True, exist_ok=True)
+    n = tick(UPDATE_LEDGER, SUPERVISOR_CORE, token(), SUPERVISOR_WS)
+    if n:
+        print(f"[updates] {n} new update(s) noted", flush=True)
+
+
 async def scheduler(app: web.Application) -> None:
     """Check every few minutes (or right after a config save) whether the
     latest completed period still needs to be auto-generated."""
@@ -682,7 +704,7 @@ async def scheduler(app: web.Application) -> None:
     wake: asyncio.Event = app["wake"]
     while True:
         wake.clear()
-        for job in (run_auto_due, run_notify_due, repush_sensor):
+        for job in (track_updates, run_auto_due, run_notify_due, repush_sensor):
             try:
                 await loop.run_in_executor(None, job)
             except asyncio.CancelledError:
@@ -1335,6 +1357,21 @@ INDEX_HTML = r"""<!doctype html>
   </div>
 
   <div class="card">
+    <h2 data-i18n="sec_updates">Updates</h2>
+    <p class="intro" data-i18n="d_updates">Counts the updates this home installed: Home Assistant, the system, apps, HACS and device firmware.</p>
+    <div class="row">
+      <div class="info"><div class="name" data-i18n="l_updates">Show updates</div>
+        <div class="desc" data-i18n="d_updates_on">The app notes every update from now on. Before that it uses your history and backups.</div></div>
+      <div class="ctl end"><input type="checkbox" class="switch" id="updates_enabled" role="switch"></div>
+    </div>
+    <div class="row" id="usplit_row">
+      <div class="info"><div class="name" data-i18n="l_usplit">One page per kind</div>
+        <div class="desc" data-i18n="d_usplit">Extra pages for Core, apps, HACS and so on, besides the total.</div></div>
+      <div class="ctl end"><input type="checkbox" class="switch" id="updates_split" role="switch"></div>
+    </div>
+  </div>
+
+  <div class="card">
     <h2 data-i18n="sec_ai">AI texts</h2>
     <p class="intro" data-i18n="d_ai">A short line for every number. Only the totals are sent, never your history.</p>
     <div class="row">
@@ -1451,6 +1488,9 @@ const I18N = {
     sec_stats:"Totals", d_stats:"Meters and sensors with long-term statistics, like energy, water or temperature.",
     sec_counts:"Events", d_counts:"How often something happened, like laundry loads or doorbell rings.",
     btn_addstat:"Add total", btn_addcount:"Add event",
+    sec_updates:"Updates", d_updates:"Counts the updates this home installed: Home Assistant, the system, apps, HACS and device firmware.",
+    l_updates:"Show updates", d_updates_on:"The app notes every update from now on. Before that it uses your history and backups.",
+    l_usplit:"One page per kind", d_usplit:"Extra pages for Core, apps, HACS and so on, besides the total.",
     f_entity:"Entity", f_entities:"Entities (several add up)", f_label:"Name",
     f_aggregate:"Calculation", agg_sum:"Total", agg_mean:"Average", agg_max:"Highest value",
     agg_delta:"Counter, difference",
@@ -1495,6 +1535,9 @@ const I18N = {
     sec_stats:"Summen", d_stats:"Zähler und Sensoren mit Langzeitstatistik, etwa Strom, Wasser oder Temperatur.",
     sec_counts:"Ereignisse", d_counts:"Wie oft etwas passiert ist, etwa Waschgänge oder Klingeln an der Tür.",
     btn_addstat:"Summe hinzufügen", btn_addcount:"Ereignis hinzufügen",
+    sec_updates:"Updates", d_updates:"Zählt die Updates, die dieses Zuhause installiert hat: Home Assistant, System, Apps, HACS und Geräte-Firmware.",
+    l_updates:"Updates zeigen", d_updates_on:"Die App merkt sich ab jetzt jedes Update. Davor nutzt sie deinen Verlauf und deine Backups.",
+    l_usplit:"Eine Seite pro Art", d_usplit:"Zusätzliche Seiten für Core, Apps, HACS und so weiter, neben der Summe.",
     f_entity:"Entität", f_entities:"Entitäten (mehrere werden addiert)", f_label:"Name",
     f_aggregate:"Berechnung", agg_sum:"Summe", agg_mean:"Durchschnitt", agg_max:"Höchstwert",
     agg_delta:"Zählerstand, Differenz",
@@ -1539,6 +1582,9 @@ const I18N = {
     sec_stats:"Totaux", d_stats:"Compteurs et capteurs avec statistiques à long terme, comme l'énergie, l'eau ou la température.",
     sec_counts:"Événements", d_counts:"Combien de fois quelque chose s'est produit, comme les lessives ou les coups de sonnette.",
     btn_addstat:"Ajouter un total", btn_addcount:"Ajouter un événement",
+    sec_updates:"Mises à jour", d_updates:"Compte les mises à jour installées : Home Assistant, le système, les applis, HACS et le firmware des appareils.",
+    l_updates:"Afficher les mises à jour", d_updates_on:"L'appli note chaque mise à jour à partir de maintenant. Avant, elle utilise l'historique et les sauvegardes.",
+    l_usplit:"Une page par type", d_usplit:"Des pages en plus pour Core, les applis, HACS et le reste, en plus du total.",
     f_entity:"Entité", f_entities:"Entités (plusieurs s'additionnent)", f_label:"Nom",
     f_aggregate:"Calcul", agg_sum:"Total", agg_mean:"Moyenne", agg_max:"Valeur maximale",
     agg_delta:"Compteur, différence",
@@ -1583,6 +1629,9 @@ const I18N = {
     sec_stats:"Totales", d_stats:"Contadores y sensores con estadísticas a largo plazo, como energía, agua o temperatura.",
     sec_counts:"Eventos", d_counts:"Cuántas veces pasó algo, como lavadoras o timbrazos.",
     btn_addstat:"Añadir total", btn_addcount:"Añadir evento",
+    sec_updates:"Actualizaciones", d_updates:"Cuenta las actualizaciones instaladas: Home Assistant, el sistema, las apps, HACS y el firmware de los dispositivos.",
+    l_updates:"Mostrar actualizaciones", d_updates_on:"La app anota cada actualización desde ahora. Antes usa tu historial y tus copias de seguridad.",
+    l_usplit:"Una página por tipo", d_usplit:"Páginas extra para Core, apps, HACS y demás, además del total.",
     f_entity:"Entidad", f_entities:"Entidades (varias se suman)", f_label:"Nombre",
     f_aggregate:"Cálculo", agg_sum:"Total", agg_mean:"Media", agg_max:"Valor máximo",
     agg_delta:"Contador, diferencia",
@@ -1627,6 +1676,9 @@ const I18N = {
     sec_stats:"Totali", d_stats:"Contatori e sensori con statistiche a lungo termine, come energia, acqua o temperatura.",
     sec_counts:"Eventi", d_counts:"Quante volte è successo qualcosa, come lavatrici o suoni del campanello.",
     btn_addstat:"Aggiungi totale", btn_addcount:"Aggiungi evento",
+    sec_updates:"Aggiornamenti", d_updates:"Conta gli aggiornamenti installati: Home Assistant, il sistema, le app, HACS e il firmware dei dispositivi.",
+    l_updates:"Mostra aggiornamenti", d_updates_on:"Da ora l'app annota ogni aggiornamento. Prima usa la cronologia e i backup.",
+    l_usplit:"Una pagina per tipo", d_usplit:"Pagine in più per Core, app, HACS e il resto, oltre al totale.",
     f_entity:"Entità", f_entities:"Entità (più entità si sommano)", f_label:"Nome",
     f_aggregate:"Calcolo", agg_sum:"Totale", agg_mean:"Media", agg_max:"Valore massimo",
     agg_delta:"Contatore, differenza",
@@ -1671,6 +1723,9 @@ const I18N = {
     sec_stats:"Totalen", d_stats:"Meters en sensoren met langetermijnstatistieken, zoals energie, water of temperatuur.",
     sec_counts:"Gebeurtenissen", d_counts:"Hoe vaak iets gebeurde, zoals wasbeurten of keren dat de bel ging.",
     btn_addstat:"Totaal toevoegen", btn_addcount:"Gebeurtenis toevoegen",
+    sec_updates:"Updates", d_updates:"Telt de geïnstalleerde updates: Home Assistant, het systeem, apps, HACS en firmware van apparaten.",
+    l_updates:"Updates tonen", d_updates_on:"De app noteert vanaf nu elke update. Daarvoor gebruikt hij je geschiedenis en back-ups.",
+    l_usplit:"Eén pagina per soort", d_usplit:"Extra pagina's voor Core, apps, HACS enzovoort, naast het totaal.",
     f_entity:"Entiteit", f_entities:"Entiteiten (meerdere tellen op)", f_label:"Naam",
     f_aggregate:"Berekening", agg_sum:"Totaal", agg_mean:"Gemiddelde", agg_max:"Hoogste waarde",
     agg_delta:"Meterstand, verschil",
@@ -1715,6 +1770,9 @@ const I18N = {
     sec_stats:"Totais", d_stats:"Medidores e sensores com estatísticas de longo prazo, como energia, água ou temperatura.",
     sec_counts:"Eventos", d_counts:"Quantas vezes algo aconteceu, como lavagens ou toques da campainha.",
     btn_addstat:"Adicionar total", btn_addcount:"Adicionar evento",
+    sec_updates:"Atualizações", d_updates:"Conta as atualizações instaladas: Home Assistant, o sistema, as apps, o HACS e o firmware dos dispositivos.",
+    l_updates:"Mostrar atualizações", d_updates_on:"A app regista cada atualização a partir de agora. Antes disso usa o histórico e os backups.",
+    l_usplit:"Uma página por tipo", d_usplit:"Páginas extra para Core, apps, HACS e o resto, além do total.",
     f_entity:"Entidade", f_entities:"Entidades (várias se somam)", f_label:"Nome",
     f_aggregate:"Cálculo", agg_sum:"Total", agg_mean:"Média", agg_max:"Valor máximo",
     agg_delta:"Contador, diferença",
@@ -1960,6 +2018,7 @@ function collect(){
     ...collectNotify(),
     auto_generate:$("auto_generate").value,
     statistics:readRows("statistics"), counts:readRows("counts"),
+    updates:{...UPD_EXTRA, enabled:$("updates_enabled").checked, split:$("updates_split").checked},
   };
   const y=$("year").value.trim(), m=$("month").value.trim();
   if(y) cfg.year=parseInt(y,10);
@@ -2118,6 +2177,18 @@ const NOTIFY_DEFAULTS = {
   nl:["Jouw {year} thuis staat klaar","{house} Wrapped {year}: tik om te zien wat je huis heeft uitgespookt."],
   pt:["Seu {year} em casa está pronto","{house} Wrapped {year}: toque para ver o que sua casa aprontou."],
 };
+// updates: keep any keys the UI does not show (label, ledger, ...)
+let UPD_EXTRA = {};
+const truthy = v => v === true || ["true","1","yes","on"].includes(String(v).toLowerCase());
+function initUpdates(cfg){
+  let u = cfg.updates;
+  if (typeof u !== "object" || u === null) u = {enabled: truthy(u)};
+  UPD_EXTRA = {...u};
+  $("updates_enabled").checked = ("enabled" in u) ? truthy(u.enabled) : true;
+  $("updates_split").checked = truthy(u.split);
+  syncUpdates();
+}
+function syncUpdates(){ $("usplit_row").hidden = !$("updates_enabled").checked; }
 function collectNotify(){
   const tf = document.querySelector('#ntargets_wrap .f');
   const targets = (tf ? tf.value : "").split(",").map(x => x.trim()).filter(Boolean);
@@ -2210,10 +2281,12 @@ async function init(){
   if(Number.isFinite(+cfg.year) && String(cfg.year).trim()!=="") $("year").value=cfg.year;
   if(Number.isFinite(+cfg.month) && String(cfg.month).trim()!=="") $("month").value=cfg.month;
   initNotify(cfg);
+  initUpdates(cfg);
   syncAi(); syncPeriod();
   $("ai_provider").addEventListener("change", syncAi);
   $("period").addEventListener("change", syncPeriod);
   $("notify_enabled").addEventListener("change", syncNotify);
+  $("updates_enabled").addEventListener("change", syncUpdates);
   $("language").addEventListener("change", e => { applyLang(e.target.value); renderStatus(); });
   $("theme").addEventListener("change", e => applyTheme(e.target.value));
   applyTheme($("theme").value || "auto");

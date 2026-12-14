@@ -134,6 +134,20 @@ counts:
     unit: "times"
 
 # ------------------------------------------------------------------
+# Installed updates: Home Assistant Core, OS, Supervisor, apps (add-ons),
+# HACS and device firmware, with the most updated one in the small print.
+# HA keeps no update log, so the events come from the recorder history of
+# the update.* entities (10 days by default), from the versions stored in
+# your backups (daily backups at most a week apart), and from a ledger file
+# if you keep one (the HA app does that by itself every 10 minutes).
+# updates:
+#   enabled: true
+#   split: false          # true: one extra card per kind besides the total
+#   backups: true         # read app/Core versions from the backup list
+#   label: "Updates installed"   # default: translated
+#   ledger: /path/to/update_ledger.json   # optional, see update_ledger_tick()
+
+# ------------------------------------------------------------------
 # Not in this file (on purpose):
 #   HA_TOKEN            env var, the HA access token (recommended over token:)
 #   ANTHROPIC_API_KEY   env var, optional, Claude for the witty AI copy
