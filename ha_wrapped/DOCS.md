@@ -46,10 +46,34 @@ and open the UI (sidebar **Wrapped**, or the app's **Open Web UI**).
    rings). *Counts when it turns* is the state that counts (`on`,
    `closing`, ...). Several entities, comma separated, add up to one.
    Under **More options**: *Multiply by*, decimal places, small print.
-4. **AI texts**: who writes the one-liners (see below) and in which tone.
-5. **Generate** (top card). **Open** shows the page full screen right in
+4. **Updates**: how many updates the home installed, split into Core, OS,
+   Supervisor, apps, HACS and devices (see below). *One page per kind*
+   adds a page for each of them next to the total.
+5. **AI texts**: who writes the one-liners (see below) and in which tone.
+6. **Generate** (top card). **Open** shows the page full screen right in
    the app; **Download HTML** saves the self-contained file. A **Save**
    button appears as soon as you change something.
+
+## Updates
+
+Home Assistant keeps no log of installed updates, so the app keeps its own:
+every 10 minutes it notes the installed version of each `update.*` entity
+(in `/data/update_ledger.json`, it never leaves your system). It does this
+from the moment the app runs, even while the page is switched off, so the
+numbers are there once you want them.
+
+For the time before that it uses what Home Assistant still has:
+
+- the **history** of the update entities (the recorder keeps 10 days by
+  default; nothing if you excluded the `update` domain from it), and
+- your **backups**: each one stores the versions of Home Assistant Core
+  and every app. With daily automatic backups the app sees which versions
+  changed from one day to the next. Backups more than a week apart are not
+  compared.
+
+When the data only starts partway through the period, the page says since
+when it counts. The small print lists the split by kind and what was
+updated most often.
 
 ## AI texts
 

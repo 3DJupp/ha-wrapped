@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.18
+
+- **New: Updates.** How many updates your home installed, month by month:
+  Home Assistant Core, OS, Supervisor, apps, HACS and device firmware, with
+  the one that got updated most often. Switch it on in the new *Updates*
+  card. *One page per kind* adds a page for each of them.
+- Home Assistant keeps no update log, so the app now notes the installed
+  version of every update entity every 10 minutes. For the time before
+  that it uses the history and your backups.
+
 ## 1.0.17
 
 - **Fixed: *Counter difference* still missed the first month** (or day, for a

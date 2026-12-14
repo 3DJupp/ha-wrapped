@@ -102,6 +102,8 @@ Only the totals and your names are sent, never entity history.
   and peaks).
 - Counts **state changes** via the REST history API (laundry loads,
   coffees brewed, doorbell rings, shutter cycles, ...).
+- Counts the **updates** your home installed (Core, OS, Supervisor, apps,
+  HACS, device firmware), month by month, with the most updated one.
 - Turns counts into fun numbers with a `scale` factor (shutter cycles ×
   window height = travel distance).
 - Optionally lets an AI write witty copy in your language and tone of
@@ -220,6 +222,7 @@ for the fully commented reference):
 | `house_name` | `My Home` | shown on the intro and outro card |
 | `theme` | `auto` | `auto` (follow system) · `dark` · `light` |
 | `tone` | `dry, witty, deadpan` | personality of the AI copy |
+| `updates` | off | `true` adds an *Updates installed* card, see [Updates](#updates) |
 
 Per-entry options for both lists: `label`, `unit`, `scale`, `decimals`,
 `footnote` — plus `aggregate` (`sum`/`mean`/`max`/`delta`) for
@@ -231,6 +234,20 @@ Use `aggregate: delta` for sensors that report an absolute, ever-increasing
 lifetime counter (`state_class: total_increasing`, e.g. a coffee machine's
 total brew count) — the period total becomes *last reading − first
 reading* instead of summing the absolute readings.
+
+### Updates
+
+`updates: true` adds an *Updates installed* card: how many updates the
+home installed, month by month (day by day for a monthly wrapped), with the
+split into Core, OS, Supervisor, apps, HACS and devices and the most
+updated thing in the small print. `updates: {enabled: true, split: true}`
+adds one card per kind.
+
+Home Assistant keeps no update log, so the numbers are pieced together
+from the recorder history of the `update.*` entities (10 days by default),
+the app and Core versions stored in your backups, and, in the HA app, its
+own version log that it writes every 10 minutes. The longer the app runs,
+the more complete it gets; the page says since when it counts.
 
 ## Monthly Wrapped
 
